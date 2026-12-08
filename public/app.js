@@ -276,13 +276,27 @@ function cellModal(id) {
   const g=G(), { cell:c, round:r, topic:t,index }=C.editableCell(g,id);
   const used=new Set([...g.rounds.flatMap(r=>r.topics.flatMap(t=>t.cells.filter(c=>c.id!==id&&!c.cat).map(c=>c.questionId))),...(g.final?.enabled?g.final.topics.map(t=>t.questionId):[])]);
   const q=c.question||C.blankQuestion();
-  modal(`${t.name} · ${num(r.prices[index])}`,`<label>Вопрос из банка<select name="questionId" id="cell-question"><option value="">Собственный вопрос для этой клетки</option>${S().bank.themes.map(t=>`<optgroup label="${esc(t.name)}">${t.questions.map(q=>`<option value="${q.id}" ${q.id===c.questionId?'selected':''} ${used.has(q.id)?'disabled':''}>${esc(q.text.slice(0,85)||questionLabel(q))}${used.has(q.id)?' (уже назначен)':''}</option>`).join('')}</optgroup>`).join('')}</select></label><div class="cell-special-flags"><label class="check-row"><input name="cat" type="checkbox" ${c.cat?'checked':''}><span>Кот в мешке</span></label><label class="check-row"><input name="modifier" type="checkbox" ${c.modifier?'checked':''}><span>Модификатор</span></label></div><p class="tiny muted">Кот заменяет вопрос ниже случайным из пула. Обе механики можно совместить. На игровом поле они скрыты до открытия.</p><div id="cell-fields">${qFields(q)}</div>`,f=>{
+  const questions = S().bank.themes.find(theme => theme.id === t.themeId)?.questions || [];
+  const options = questions.map(question => {
+    const selected = question.id === c.questionId;
+    const occupied = used.has(question.id);
+    return `<option value="${esc(question.id)}" ${selected ? 'selected' : ''} ${occupied && !selected ? 'disabled' : ''}>${esc(question.text.slice(0,85) || questionLabel(question))}${occupied ? ' (уже назначен)' : ''}</option>`;
+  }).join('');
+  // Earlier games can hold a saved copy from another theme or a deleted bank question.
+  const savedCopy = c.question && c.questionId && !c.questionId.startsWith('local-') && !questions.some(question => question.id === c.questionId);
+  const savedOption = savedCopy ? `<option value="${esc(c.questionId)}" selected>Текущий вопрос клетки (сохранённая копия)</option>` : '';
+  modal(`${t.name} · ${num(r.prices[index])}`,`<label>Вопрос из банка<select name="questionId" id="cell-question"><option value="">Собственный вопрос для этой клетки</option>${savedOption}${options}</select></label><div class="cell-special-flags"><label class="check-row"><input name="cat" type="checkbox" ${c.cat?'checked':''}><span>Кот в мешке</span></label><label class="check-row"><input name="modifier" type="checkbox" ${c.modifier?'checked':''}><span>Модификатор</span></label></div><p class="tiny muted">Кот заменяет вопрос ниже случайным из пула. Обе механики можно совместить. На игровом поле они скрыты до открытия.</p><div id="cell-fields">${qFields(q)}</div>`,f=>{
     const found=C.editableCell(G(),id), cat=f.has('cat');
     let qid=f.get('questionId') || (c.questionId?.startsWith('local-')?c.questionId:'local-'+C.uid());
     const updated=qFromForm(f,qid);
     found.cell.cat=cat;
     if(!cat)C.assignQuestion(G(),id,updated);else {found.cell.question=updated;found.cell.questionId=qid;}
     found.cell.modifier=f.has('modifier');
+  });
+  editor.querySelector('#cell-question').addEventListener('change', event => {
+    const value = event.target.value;
+    const question = questions.find(item => item.id === value) || (savedCopy && value === c.questionId ? c.question : null);
+    if (question) editor.querySelector('#cell-fields').innerHTML = qFields(question);
   });
 }
 function exportJson() {
@@ -454,11 +468,6 @@ document.addEventListener('change',e=>{
     if(el.id==='cat-price')s.game.active.price=Number(el.value);
     else s.game.active.teamId=el.value;
   },false);
-  if(el.id==='cell-question'){
-    const q=S().bank.themes.flatMap(t=>t.questions).find(q=>q.id===el.value);
-    if(q)editor.querySelector('#cell-fields').innerHTML=qFields(q);
-    return;
-  }
   if(el.id==='game-round')return mutate(s=>{s.game.roundId=el.value;});
   if(el.id==='question-search'){search=el.value;render();document.querySelector('#question-search')?.focus();return;}
   const setting=el.dataset.setting;if(!setting)return;
