@@ -1,6 +1,8 @@
-import { clone, uid, validSavedState, validModifier, safeUrl, questionIssues } from './core.js?v=20261120-media';
+import { clone, uid, validSavedState, validModifier, safeUrl, questionIssues } from './core.js?v=20261208-specials';
 import { validateFinalState } from './final.js?v=20261120-media';
 import { mediaIssues } from './media.js?v=20261120-media';
+
+import { addSpecialDefaults, validLayout, ALL_IN_PRICE } from './specials.js';
 
 export const BACKUP_FORMAT = 'pirozhkova-game-backup';
 export const BACKUP_VERSION = 1;
@@ -40,6 +42,7 @@ export function validateBackupState(input) {
   const topicIds = [], cellIds = [];
   for (const r of g.rounds) {
     assert(id(r.id) && string(r.name) && r.topics.length <= 6 && r.prices.every(p => Number.isSafeInteger(p) && Math.abs(p) <= 1000000), 'Повреждены темы или цены раунда.');
+    assert(validLayout(r, id), 'Повреждена расстановка спецклеток.');
     for (const t of r.topics) {
       assert(id(t.id) && string(t.themeId) && string(t.name), 'Повреждена тема раунда.');
       topicIds.push(t.id);
@@ -75,6 +78,10 @@ export function validateBackupState(input) {
     const teamIds = g.teams.map(t => t.id);
     assert(['teamId', 'answeringTeamId'].every(k => a[k] === '' || teamIds.includes(a[k])) && a.attempts.every(x => teamIds.includes(x)) && unique(a.attempts), 'Повреждены попытки команд.');
     assert(!a.answeringTeamId || !a.attempts.includes(a.answeringTeamId), 'Отвечающая команда уже использовала попытку.');
+    if (a.modifier?.type === 'allIn') assert(a.price === ALL_IN_PRICE, 'Повреждена цена All in.');
+    if (a.resolution?.opponentId !== undefined || (a.modifier?.type === 'steal' && a.resolution?.correct)) {
+      assert(a.modifier?.type === 'steal' && a.resolution?.correct === true && teamIds.includes(a.resolution.opponentId) && a.resolution.teamId !== a.resolution.opponentId, 'Повреждён перевод баллов.');
+    }
     if (a.resolution) assert([true, null].includes(a.resolution.correct) && (a.resolution.correct !== true || (teamIds.includes(a.resolution.teamId) && Number.isSafeInteger(a.resolution.delta) && a.stage === 'answer')), 'Повреждена оценка ответа.');
   }
   validateFinalState(s,checkQuestion);
@@ -91,9 +98,9 @@ export function readBackup(text) {
   try { data = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error('Не удалось прочитать JSON. Выберите резервную копию игры.'); }
   if (data?.format) {
     assert(data.format === BACKUP_FORMAT && data.backupVersion === BACKUP_VERSION, 'Это другой формат резервной копии или неподдерживаемая версия.');
-    return validateBackupState(data.state);
+    return addSpecialDefaults(validateBackupState(data.state));
   }
-  return validateBackupState(data);
+  return addSpecialDefaults(validateBackupState(data));
 }
 export function backupSummary(state) {
   const g = state.game;

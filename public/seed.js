@@ -1,4 +1,5 @@
-import { uid, newGame, topicFromTheme } from './core.js?v=20261120-media';
+import { uid, newGame, topicFromTheme } from './core.js?v=20261208-specials';
+import { addSpecialDefaults } from './specials.js';
 export function seedState() {
   const rows = [
     ['Наука рядом', [
@@ -50,11 +51,12 @@ export function seedState() {
     { id: uid(), name: 'Мягкая посадка', description: 'При ошибке к списанию прибавляются 100 баллов: штраф становится меньше.', type: 'fixed', value: 100, on: 'loss' }
   ];
   const game = newGame();
+  const round = game.rounds[0];
   game.rounds[0].topics = themes.map(t => topicFromTheme(t, true));
-  game.rounds[0].topics[1].cells[2].cat = true;
-  game.rounds[0].topics[4].cells[3].modifier = true;
-  game.rounds[0].topics[5].cells[4].cat = true;
-  game.rounds[0].topics[5].cells[4].modifier = true;
+  round.plan = {cats: [cats[0].id, cats[1].id], modifiers: [modifiers[1].id, modifiers[0].id]};
+  Object.assign(round.topics[1].cells[2], {cat: true, catId: cats[0].id});
+  Object.assign(round.topics[4].cells[3], {modifier: true, modifierId: modifiers[1].id});
+  Object.assign(round.topics[5].cells[4], {cat: true, catId: cats[1].id, modifier: true, modifierId: modifiers[0].id});
   game.catPool = cats.map(q => q.id); game.modPool = modifiers.map(m => m.id);
-  return { version: 1, bank: { themes, cats, modifiers }, game };
+  return addSpecialDefaults({ version: 1, bank: { themes, cats, modifiers }, game });
 }

@@ -1,6 +1,15 @@
 import * as C from '../public/core.js';
 import * as F from '../public/final.js';
 import { seedState } from '../public/seed.js';
+export function legacyState() {
+  const state = seedState(), round = state.game.rounds[0];
+  delete round.plan;
+  for (const cell of round.topics.flatMap(t => t.cells)) {
+    delete cell.catId;
+    delete cell.modifierId;
+  }
+  return state;
+}
 export function readyFinal(teams=3) {
   const s=seedState();s.game.teams=s.game.teams.slice(0,teams);F.configureFinal(s.game,true);
   for(let i=0;i<5;i++){

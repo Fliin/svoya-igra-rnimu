@@ -1,11 +1,14 @@
-import * as C from './core.js?v=20261120-media';
-import { seedState } from './seed.js?v=20261120-media';
+import * as C from './core.js?v=20261208-specials';
+import { seedState } from './seed.js?v=20261208-specials';
 import { UndoHistory } from './undo.js';
-import { createBackup, readBackup, backupSummary, planQuestionImport, applyQuestionImport, MAX_FILE_SIZE } from './transfer.js?v=20261120-media';
+import { createBackup, readBackup, backupSummary, planQuestionImport, applyQuestionImport, MAX_FILE_SIZE } from './transfer.js?v=20261208-specials';
 import { readExcelRows, MAX_EXCEL_SIZE } from './excel.js';
 import * as F from './final.js?v=20261120-media';
 import { finalSettings, finalBody, podiumBody } from './final-view.js?v=20261120-media';
 import { mediaIssues, mediaSource, questionMedia } from './media.js?v=20261120-media';
+
+import * as Specials from './specials.js';
+import { types, effectText, layoutPanel, planForm, cellSpecialFields } from './special-view.js';
 
 const app = document.querySelector('#app'), editor = document.querySelector('#editor');
 let loaded;
@@ -116,14 +119,14 @@ function bank() {
   } else if (bankTab === 'cats') {
     body = `<div class="section-top"><p class="muted">«Кот» заменяет обычный вопрос. В игре каждый выпадает только один раз.</p>${btn('+ Кот в мешке','edit-cat','','primary')}</div><div class="content-grid">${b.cats.map(q=>`<article class="panel special-card"><span class="badge">Кот в мешке</span><h3>${esc(q.text || questionLabel(q))}</h3><p class="muted">${esc(q.answer || (q.answerVideo ? 'Ответ с видео' : 'Ответ с картинкой'))}</p><div class="actions">${btn('Изменить','edit-cat',`data-id="${q.id}"`)}${btn('Удалить','delete-cat',`data-id="${q.id}"`,'quiet danger')}</div></article>`).join('') || '<div class="empty">Добавьте специальные вопросы в банк.</div>'}</div>`;
   } else {
-    body = `<div class="section-top"><p class="muted">Множитель меняет выигрыш и списание. Фиксированный эффект прибавляет заданное число при выбранном условии.</p>${btn('+ Модификатор','edit-mod','','primary')}</div><div class="content-grid">${b.modifiers.map(m=>`<article class="panel special-card"><span class="effect-value">${m.type==='multiply'?'×'+num(m.value):signed(m.value)}</span><h3>${esc(m.name)}</h3><p class="muted">${esc(m.description)}</p><p>${m.type==='multiply'?'Каждое начисление и списание':m.on==='win'?'При начислении':m.on==='loss'?'При списании':'При каждой операции'}</p><div class="actions">${btn('Изменить','edit-mod',`data-id="${m.id}"`)}${btn('Удалить','delete-mod',`data-id="${m.id}"`,'quiet danger')}</div></article>`).join('') || '<div class="empty">Создайте первый эффект.</div>'}</div>`;
+    body = `<div class="section-top"><p class="muted">Выберите правило, которое ведущий откроет вместе с вопросом.</p>${btn('+ Модификатор','edit-mod','','primary')}</div><div class="content-grid">${b.modifiers.map(m=>`<article class="panel special-card"><span class="effect-value">${effectText(m,viewTools())[0]}</span><h3>${esc(m.name)}</h3><p class="muted">${esc(m.description)}</p><p>${effectText(m,viewTools())[1]}</p><div class="actions">${btn('Изменить','edit-mod',`data-id="${m.id}"`)}${btn('Удалить','delete-mod',`data-id="${m.id}"`,'quiet danger')}</div></article>`).join('') || '<div class="empty">Создайте первый эффект.</div>'}</div>`;
   }
   return `${header('Банк вопросов','Всё для вечера, который запомнится.')}<main class="page-shell"><section class="panel import-panel"><div><h2>Вопросы из Excel</h2><p class="muted">Одна строка — один вопрос. Файл добавляет темы и вопросы только в банк.</p></div><div class="actions"><a class="button-link" href="./templates/questions-template.xlsx" download="Шаблон вопросов.xlsx">Скачать шаблон Excel</a>${btn('Импорт Excel','import-excel','','primary')}</div></section><div class="tabs" role="group" aria-label="Разделы банка">${[['themes','Темы и вопросы'],['cats','Коты в мешке'],['mods','Модификаторы']].map(([id,label])=>btn(label,'bank-tab',`data-id="${id}" aria-pressed="${bankTab===id}"`,bankTab===id?'selected':'')).join('')}</div>${body}</main>`;
 }
 function setup() {
   const g = G(), b = S().bank, errors = C.readiness(S());
   const r = g.rounds.find(r=>r.id===roundId) || g.rounds[0]; roundId = r?.id;
-  return `${header('Настройка игры','Подготовьте поле — и собирайте команды.')}<main class="page-shell setup-shell"><div class="setup-main"><section class="panel"><div class="section-top"><h2>Игра и команды</h2><span class="badge">${g.started?'Игра начата':'Подготовка'}</span></div><div class="form-grid">${field('Название вечера','game-title',g.title,'data-setting="title" maxlength="100"')}<label>Количество команд<select data-setting="team-count" ${g.started?'disabled':''}>${[1,2,3].map(n=>`<option ${n===g.teams.length?'selected':''}>${n}</option>`).join('')}</select></label></div><div class="team-inputs">${g.teams.map((t,i)=>field(`Команда ${i+1}`,'team-name',t.name,`data-setting="team-name" data-id="${t.id}" maxlength="60"`)).join('')}</div></section><section class="panel"><div class="section-top"><div><h2>Раунды</h2><p class="muted">До 6 тем, по 5 вопросов. Цены общие для раунда.</p></div>${btn('+ Раунд','add-round',g.started?'disabled':'','small')}</div><div class="round-tabs">${g.rounds.map(r=>btn(esc(r.name),'setup-round',`data-id="${r.id}"`,roundId===r.id?'selected':'')).join('')}</div>${r?`<div class="section-top round-settings">${field('Название раунда','round-name',r.name,`data-setting="round-name" data-id="${r.id}" maxlength="80" ${g.started?'disabled':''}`)}${btn('Удалить раунд','delete-round',`data-id="${r.id}" ${g.started?'disabled':''}`,'quiet danger small')}</div><div class="prices">${r.prices.map((p,i)=>field(`Цена ${i+1}`,'price',p,`type="number" min="1" max="1000000" step="1" data-setting="price" data-id="${r.id}" data-index="${i}" ${g.started?'disabled':''}`)).join('')}</div><div class="topic-editor">${r.topics.map((t,ti)=>`<details class="topic-details" ${ti===0?'open':''}><summary><span>${esc(t.name)}</span><span class="muted">${t.cells.filter(c=>c.cat||!C.questionIssues(c.question).length).length} / 5 заполнено</span></summary><div class="topic-tools">${field('Название на поле','topic-name',t.name,`data-setting="topic-name" data-id="${t.id}" data-round="${r.id}" ${g.started?'disabled':''}`)}${btn('Убрать тему','delete-topic',`data-id="${t.id}" data-round="${r.id}" ${g.started?'disabled':''}`,'quiet danger small')}</div><div class="cell-editor-grid">${t.cells.map((c,i)=>`<button class="edit-cell ${c.played?'played':''}" data-act="edit-cell" data-id="${c.id}" ${c.played||g.active?.cellId===c.id||g.finished?'disabled':''}><span class="cell-price">${num(r.prices[i])}</span><span class="cell-question">${c.cat?'Кот в мешке':esc(c.question?.text || (c.question ? questionLabel(c.question) : 'Назначить вопрос'))}</span><span class="cell-flags">${c.played?'Сыгран':`${c.cat?'КОТ ':''}${c.modifier?'ЭФФЕКТ ':''}${!c.cat&&C.questionIssues(c.question).length?'НЕ ЗАПОЛНЕН':''}`}</span></button>`).join('')}</div></details>`).join('')}</div><div class="add-topic"><label>Тема из банка<select id="theme-to-add" ${g.started||r.topics.length>=6?'disabled':''}><option value="">Выберите тему</option>${b.themes.map(t=>`<option value="${t.id}" ${r.topics.some(x=>x.themeId===t.id)?'disabled':''}>${esc(t.name)}</option>`).join('')}</select></label>${btn('Добавить тему','add-topic',`${g.started||r.topics.length>=6?'disabled':''}`)}</div>`:'<p class="empty">Добавьте первый раунд.</p>'}</section><section class="panel"><h2>Пулы на всю игру</h2><p class="muted">${g.started?'Пулы зафиксированы при старте. Изменения банка войдут в следующую игру.':'Выберите, что может случайно выпасть в специальных клетках. Модификаторы могут повторяться.'}</p><div class="form-grid"><div><h3>Коты в мешке</h3>${b.cats.map(q=>`<label class="check-row"><input type="checkbox" data-setting="cat-pool" value="${q.id}" ${g.catPool.includes(q.id)?'checked':''} ${g.started?'disabled':''}><span>${esc(q.text || questionLabel(q))}</span></label>`).join('') || '<p class="muted">Добавьте котов в банке.</p>'}</div><div><h3>Модификаторы</h3>${b.modifiers.map(m=>`<label class="check-row"><input type="checkbox" data-setting="mod-pool" value="${m.id}" ${g.modPool.includes(m.id)?'checked':''} ${g.started?'disabled':''}><span>${esc(m.name)}</span></label>`).join('') || '<p class="muted">Создайте модификатор в банке.</p>'}</div></div></section>${finalSettings(S(),viewTools())}</div><aside class="setup-aside"><section class="panel readiness"><div class="readiness-symbol ${errors.length?'amber':''}">${svg(errors.length?'sliders':'check')}</div><h2>${errors.length?'Ещё немного подготовки':'Всё готово'}</h2><p class="muted">${errors.length?`Нужно исправить: ${errors.length}`:'Вопросы назначены, команды ждут.'}</p>${errors.length?`<ul class="error-list">${errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:'<p class="ready-line">Можно начинать вечер</p>'}<div class="stack">${btn(g.started?'Продолжить игру':'Начать игру','play',errors.length&&!g.started?'disabled':'','primary')}${btn('Репетиция','rehearse')}<p class="tiny muted">Репетиция доступна даже для неполной игры. Настоящий прогресс не изменится.</p></div></section>${backupPanel()}<section class="panel reset-panel"><h3>Начать заново</h3><p class="muted">Сбросить счёт и прогресс, сохранив поле и банк вопросов.</p>${btn('Сбросить прогресс','reset','','quiet danger')}${btn('Новая пустая игра','new-game','','quiet danger')}</section></aside></main>`;
+  return `${header('Настройка игры','Подготовьте поле — и собирайте команды.')}<main class="page-shell setup-shell"><div class="setup-main"><section class="panel"><div class="section-top"><h2>Игра и команды</h2><span class="badge">${g.started?'Игра начата':'Подготовка'}</span></div><div class="form-grid">${field('Название вечера','game-title',g.title,'data-setting="title" maxlength="100"')}<label>Количество команд<select data-setting="team-count" ${g.started?'disabled':''}>${[1,2,3].map(n=>`<option ${n===g.teams.length?'selected':''}>${n}</option>`).join('')}</select></label></div><div class="team-inputs">${g.teams.map((t,i)=>field(`Команда ${i+1}`,'team-name',t.name,`data-setting="team-name" data-id="${t.id}" maxlength="60"`)).join('')}</div></section><section class="panel"><div class="section-top"><div><h2>Раунды</h2><p class="muted">До 6 тем, по 5 вопросов. Цены общие для раунда.</p></div>${btn('+ Раунд','add-round',g.started?'disabled':'','small')}</div><div class="round-tabs">${g.rounds.map(r=>btn(esc(r.name),'setup-round',`data-id="${r.id}"`,roundId===r.id?'selected':'')).join('')}</div>${r?`<div class="section-top round-settings">${field('Название раунда','round-name',r.name,`data-setting="round-name" data-id="${r.id}" maxlength="80" ${g.started?'disabled':''}`)}${btn('Удалить раунд','delete-round',`data-id="${r.id}" ${g.started?'disabled':''}`,'quiet danger small')}</div><div class="prices">${r.prices.map((p,i)=>field(`Цена ${i+1}`,'price',p,`type="number" min="1" max="1000000" step="1" data-setting="price" data-id="${r.id}" data-index="${i}" ${g.started?'disabled':''}`)).join('')}</div><div class="topic-editor">${r.topics.map((t,ti)=>`<details class="topic-details" ${ti===0?'open':''}><summary><span>${esc(t.name)}</span><span class="muted">${t.cells.filter(c=>c.cat||!C.questionIssues(c.question).length).length} / 5 заполнено</span></summary><div class="topic-tools">${field('Название на поле','topic-name',t.name,`data-setting="topic-name" data-id="${t.id}" data-round="${r.id}" ${g.started?'disabled':''}`)}${btn('Убрать тему','delete-topic',`data-id="${t.id}" data-round="${r.id}" ${g.started?'disabled':''}`,'quiet danger small')}</div><div class="cell-editor-grid">${t.cells.map((c,i)=>`<button class="edit-cell ${c.played?'played':''}" data-act="edit-cell" data-id="${c.id}" ${c.played||g.active?.cellId===c.id||g.finished?'disabled':''}><span class="cell-price">${num(r.prices[i])}</span><span class="cell-question">${c.cat?'Кот в мешке':esc(c.question?.text || (c.question ? questionLabel(c.question) : 'Назначить вопрос'))}</span><span class="cell-flags">${c.played?'Сыгран':`${c.cat?'КОТ ':''}${c.modifier?'ЭФФЕКТ ':''}${!c.cat&&C.questionIssues(c.question).length?'НЕ ЗАПОЛНЕН':''}`}</span></button>`).join('')}</div></details>`).join('')}</div><div class="add-topic"><label>Тема из банка<select id="theme-to-add" ${g.started||r.topics.length>=6?'disabled':''}><option value="">Выберите тему</option>${b.themes.map(t=>`<option value="${t.id}" ${r.topics.some(x=>x.themeId===t.id)?'disabled':''}>${esc(t.name)}</option>`).join('')}</select></label>${btn('Добавить тему','add-topic',`${g.started||r.topics.length>=6?'disabled':''}`)}</div>`:'<p class="empty">Добавьте первый раунд.</p>'}</section>${layoutPanel(S(),r,viewTools())}${g.rounds.some(round=>!round.plan)?`<section class="panel"><h2>Общий пул для раундов без расстановки</h2><p class="muted">${g.started?'Пулы зафиксированы при старте. Изменения банка войдут в следующую игру.':'Выберите, что может случайно выпасть в специальных клетках. Модификаторы могут повторяться.'}</p><div class="form-grid"><div><h3>Коты в мешке</h3>${b.cats.map(q=>`<label class="check-row"><input type="checkbox" data-setting="cat-pool" value="${q.id}" ${g.catPool.includes(q.id)?'checked':''} ${g.started?'disabled':''}><span>${esc(q.text || questionLabel(q))}</span></label>`).join('') || '<p class="muted">Добавьте котов в банке.</p>'}</div><div><h3>Модификаторы</h3>${b.modifiers.filter(m=>Specials.eligibleModifier(g,m)).map(m=>`<label class="check-row"><input type="checkbox" data-setting="mod-pool" value="${m.id}" ${g.modPool.includes(m.id)?'checked':''} ${g.started?'disabled':''}><span>${esc(m.name)}</span></label>`).join('') || '<p class="muted">Создайте модификатор в банке.</p>'}</div></div></section>`:''}${finalSettings(S(),viewTools())}</div><aside class="setup-aside"><section class="panel readiness"><div class="readiness-symbol ${errors.length?'amber':''}">${svg(errors.length?'sliders':'check')}</div><h2>${errors.length?'Ещё немного подготовки':'Всё готово'}</h2><p class="muted">${errors.length?`Нужно исправить: ${errors.length}`:'Вопросы назначены, команды ждут.'}</p>${errors.length?`<ul class="error-list">${errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:'<p class="ready-line">Можно начинать вечер</p>'}<div class="stack">${btn(g.started?'Продолжить игру':'Начать игру','play',errors.length&&!g.started?'disabled':'','primary')}${btn('Репетиция','rehearse')}<p class="tiny muted">Репетиция доступна даже для неполной игры. Настоящий прогресс не изменится.</p></div></section>${backupPanel()}<section class="panel reset-panel"><h3>Начать заново</h3><p class="muted">Сбросить счёт и прогресс, сохранив поле и банк вопросов.</p>${btn('Сбросить прогресс','reset','','quiet danger')}${btn('Новая пустая игра','new-game','','quiet danger')}</section></aside></main>`;
 }
 const viewTools = () => ({esc,btn,num,signed,svg,questionContent,questionLabel});
 function scoreBoard() {
@@ -190,14 +193,14 @@ function game() {
   } else if(g.final?.run){
     body=finalBody(g,viewTools());
   } else if (a?.stage === 'special') {
-    body = `<section class="special-stage"><div class="special-orbit" aria-hidden="true">${a.cat?'?':'×'}</div><p class="eyebrow">НЕОЖИДАННЫЙ ПОВОРОТ</p><h1>${a.cat?'Кот в мешке':'Особый вопрос'}</h1>${a.modifier?`<div class="special-effect"><span>${a.modifier.type==='multiply'?'×'+num(a.modifier.value):signed(a.modifier.value)}</span><div><h2>${esc(a.modifier.name)}</h2><p>${esc(a.modifier.description)}</p><p class="tiny">${a.modifier.type==='multiply'?'Множитель применяется к каждому начислению и списанию.':`Фиксированная прибавка ${signed(a.modifier.value)} ${a.modifier.on==='win'?'при начислении':a.modifier.on==='loss'?'при списании':'при каждой операции'}.`}</p></div></div>`:''}${a.cat?`<div class="cat-controls">${field('Стоимость вопроса','cat-price',a.price,'id="cat-price" type="number" min="1" max="1000000" step="1"')}<label>Кто отвечает первым<select id="cat-team"><option value="">Выберите команду</option>${g.teams.map(t=>`<option value="${t.id}" ${a.teamId===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label></div>`:''}<div class="actions">${btn('Открыть вопрос','confirm-special','','primary light')}${btn('Закрыть без баллов','close-question','','on-dark')}</div></section>`;
+    body = `<section class="special-stage"><div class="special-orbit" aria-hidden="true">${a.cat?'?':'×'}</div><p class="eyebrow">НЕОЖИДАННЫЙ ПОВОРОТ</p><h1>${a.cat?'Кот в мешке':'Особый вопрос'}</h1>${a.modifier?`<div class="special-effect"><span>${effectText(a.modifier,viewTools())[0]}</span><div><h2>${esc(a.modifier.name)}</h2><p>${esc(a.modifier.description)}</p><p class="tiny">${effectText(a.modifier,viewTools())[1]}</p></div></div>`:''}${a.cat?`<div class="cat-controls">${field('Стоимость вопроса','cat-price',a.price,'id="cat-price" type="number" min="1" max="1000000" step="1"' + (a.modifier?.type==='allIn'?' readonly':''))}<label>Кто отвечает первым<select id="cat-team"><option value="">Выберите команду</option>${g.teams.map(t=>`<option value="${t.id}" ${a.teamId===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label></div>`:''}<div class="actions">${btn('Открыть вопрос','confirm-special','','primary light')}${btn('Закрыть без баллов','close-question','','on-dark')}</div></section>`;
   } else if (a) {
     const answer = a.stage === 'answer', q = a.question;
     body = `<section class="question-stage">
       <div class="question-meta"><span>${esc(a.topic)}</span><span class="price-pill">${num(a.price)} баллов${a.modifier?' · '+esc(a.modifier.name):''}</span></div>
       <p class="eyebrow">${answer?'ПРАВИЛЬНЫЙ ОТВЕТ':'ВОПРОС'}</p>
       ${questionContent(q, answer, a.cellId)}
-      ${!answer?`<div class="answering-controls"><span class="muted-light">${a.attempts.length===g.teams.length?'Все команды ответили неверно':a.attempts.length?'Кто перехватывает?':'Кто отвечает?'}</span>${g.teams.map(t=>btn(esc(t.name),'answering',`data-id="${t.id}" ${a.attempts.includes(t.id)||(a.cat&&!a.attempts.length&&a.teamId!==t.id)?'disabled':''}`,a.answeringTeamId===t.id?'selected':'on-dark')).join('')}</div><p class="tiny muted-light">${a.answeringTeamId?'Оцените ответ кнопками над табло выбранной команды.':'Выберите команду или покажите ответ без дополнительного начисления.'}</p>`:`<p class="muted-light">${a.resolution?.correct===true?`${esc(g.teams.find(t=>t.id===a.resolution.teamId)?.name)}: ${signed(a.resolution.delta)}. Баллы уже начислены.`:'Ответ раскрыт без дополнительных начислений. Предыдущие штрафы сохранены.'}</p>`}
+      ${!answer?`<div class="answering-controls"><span class="muted-light">${a.attempts.length===g.teams.length?'Все команды ответили неверно':a.attempts.length?'Кто перехватывает?':'Кто отвечает?'}</span>${g.teams.map(t=>btn(esc(t.name),'answering',`data-id="${t.id}" ${a.attempts.includes(t.id)||(a.cat&&!a.attempts.length&&a.teamId!==t.id)?'disabled':''}`,a.answeringTeamId===t.id?'selected':'on-dark')).join('')}</div><p class="tiny muted-light">${a.answeringTeamId?'Оцените ответ кнопками над табло выбранной команды.':'Выберите команду или покажите ответ без дополнительного начисления.'}</p>`:`<p class="muted-light">${a.resolution?.correct===true?`${esc(g.teams.find(t=>t.id===a.resolution.teamId)?.name)}: ${signed(a.resolution.delta)}. ${a.resolution.opponentId ? 'Списано у команды «'+esc(g.teams.find(t=>t.id===a.resolution.opponentId)?.name)+'».' : 'Баллы уже начислены.'}`:'Ответ раскрыт без дополнительных начислений. Предыдущие штрафы сохранены.'}</p>`}
       <div class="question-actions">${answer?btn('Завершить вопрос','close-question','','primary light'):btn('Показать ответ','reveal','','primary light')}${!answer?btn('Закрыть без ответа','close-question','','on-dark'):''}${a.attempts.length?`<span class="tiny muted-light">Уже отвечали: ${a.attempts.map(id=>esc(g.teams.find(t=>t.id===id)?.name)).join(', ')}</span>`:''}</div>
     </section>`;
   } else {
@@ -285,13 +288,17 @@ function cellModal(id) {
   // Earlier games can hold a saved copy from another theme or a deleted bank question.
   const savedCopy = c.question && c.questionId && !c.questionId.startsWith('local-') && !questions.some(question => question.id === c.questionId);
   const savedOption = savedCopy ? `<option value="${esc(c.questionId)}" selected>Текущий вопрос клетки (сохранённая копия)</option>` : '';
-  modal(`${t.name} · ${num(r.prices[index])}`,`<label>Вопрос из банка<select name="questionId" id="cell-question"><option value="">Собственный вопрос для этой клетки</option>${savedOption}${options}</select></label><div class="cell-special-flags"><label class="check-row"><input name="cat" type="checkbox" ${c.cat?'checked':''}><span>Кот в мешке</span></label><label class="check-row"><input name="modifier" type="checkbox" ${c.modifier?'checked':''}><span>Модификатор</span></label></div><p class="tiny muted">Кот заменяет вопрос ниже случайным из пула. Обе механики можно совместить. На игровом поле они скрыты до открытия.</p><div id="cell-fields">${qFields(q)}</div>`,f=>{
-    const found=C.editableCell(G(),id), cat=f.has('cat');
+  modal(`${t.name} · ${num(r.prices[index])}`,`<label>Вопрос из банка<select name="questionId" id="cell-question"><option value="">Собственный вопрос для этой клетки</option>${savedOption}${options}</select></label>${cellSpecialFields(S(),r,c,viewTools())}<div id="cell-fields">${qFields(q)}</div>`,f=>{
+    const found=C.editableCell(G(),id);
+    if (found.round.plan) {
+      if (!G().started) Specials.pinSpecials(G(),found.round,found.cell,f.get('catId'),f.get('modifierId'));
+    } else {
+      found.cell.cat=f.has('cat');
+      found.cell.modifier=f.has('modifier');
+    }
     let qid=f.get('questionId') || (c.questionId?.startsWith('local-')?c.questionId:'local-'+C.uid());
     const updated=qFromForm(f,qid);
-    found.cell.cat=cat;
-    if(!cat)C.assignQuestion(G(),id,updated);else {found.cell.question=updated;found.cell.questionId=qid;}
-    found.cell.modifier=f.has('modifier');
+    if(!found.cell.cat)C.assignQuestion(G(),id,updated);else {found.cell.question=updated;found.cell.questionId=qid;}
   });
   editor.querySelector('#cell-question').addEventListener('change', event => {
     const value = event.target.value;
@@ -346,7 +353,7 @@ document.addEventListener('keydown',e=>{
 function enterRehearsal() {
   if (rehearsal) { page='game'; render(); return; }
   const before=captureApp();
-  rehearsal=C.clone(real); C.resetGame(rehearsal); C.startGame(rehearsal,true); page='game'; remember(before,'Начало репетиции'); render();
+  rehearsal=C.rehearsalState(real); page='game'; remember(before,'Начало репетиции'); render();
   toast('Репетиция началась. Настоящий счёт и прогресс сохранены.');
 }
 async function goHome() {
@@ -396,15 +403,45 @@ async function action(act, el) {
   if(act==='edit-cat')return questionModal('cat',id);
   if(act==='delete-question'||act==='delete-cat'||act==='delete-mod'){
     if(!await confirmAction('Удалить элемент из банка? Копии в начатой игре сохранятся.'))return;
-    mutate(s=>{if(act==='delete-question'){const t=s.bank.themes.find(t=>t.id===el.dataset.theme);t.questions=t.questions.filter(q=>q.id!==id);}else if(act==='delete-cat'){s.bank.cats=s.bank.cats.filter(q=>q.id!==id);if(!s.game.started)s.game.catPool=s.game.catPool.filter(x=>x!==id);}else{s.bank.modifiers=s.bank.modifiers.filter(m=>m.id!==id);if(!s.game.started)s.game.modPool=s.game.modPool.filter(x=>x!==id);}});return;
+    mutate(s=>{if(act==='delete-question'){const t=s.bank.themes.find(t=>t.id===el.dataset.theme);t.questions=t.questions.filter(q=>q.id!==id);}else if(act==='delete-cat'){s.bank.cats=s.bank.cats.filter(q=>q.id!==id);if(!s.game.started){s.game.catPool=s.game.catPool.filter(x=>x!==id);Specials.removePlannedItem(s.game,Specials.specialKinds[0],id);}}else{s.bank.modifiers=s.bank.modifiers.filter(m=>m.id!==id);if(!s.game.started){s.game.modPool=s.game.modPool.filter(x=>x!==id);Specials.removePlannedItem(s.game,Specials.specialKinds[1],id);}}});return;
   }
   if(act==='edit-mod'){
     const m=b.modifiers.find(m=>m.id===id)||{id:C.uid(),name:'',description:'',type:'multiply',value:2,on:'always'};
-    modal('Модификатор',`${field('Название','name',m.name,'required maxlength="80"')}${textarea('Описание для участников','description',m.description)}<div class="form-grid"><label>Тип эффекта<select name="type"><option value="multiply" ${m.type==='multiply'?'selected':''}>Множитель</option><option value="fixed" ${m.type==='fixed'?'selected':''}>Фиксированная прибавка</option></select></label>${field('Значение','value',m.value,'type="number" required step="any"')}<label>Условие фиксированной прибавки<select name="on"><option value="always" ${m.on==='always'?'selected':''}>Каждая операция</option><option value="win" ${m.on==='win'?'selected':''}>Только начисление</option><option value="loss" ${m.on==='loss'?'selected':''}>Только списание</option></select></label></div><p class="tiny muted">Множитель: от 0 до 100, не включая 0, действует на оба знака. Фиксированная прибавка может быть отрицательной. Например, +100 при списании превращает −300 в −200. Результат округляется до целого.</p>`,f=>{
-      const updated={id:m.id,name:f.get('name').trim(),description:f.get('description').trim(),type:f.get('type'),value:Number(f.get('value')),on:f.get('on')};
+    modal('Модификатор',`${field('Название','name',m.name,'required maxlength="80"')}${textarea('Описание для участников','description',m.description)}
+      <label>Тип эффекта<select name="type">${Object.entries(types).map(([v,label])=>`<option value="${v}" ${v===m.type?'selected':''}>${label}</option>`).join('')}</select></label>
+      <div id="effect-value">${field('Значение','value',m.value ?? 2,'type="number" required step="any"')}</div>
+      <label id="effect-on">Условие прибавки<select name="on">${[['always','Каждая операция'],['win','Только начисление'],['loss','Только списание']].map(([v,label])=>`<option value="${v}" ${m.on===v?'selected':''}>${label}</option>`).join('')}</select></label>`,f=>{
+      const updated={id:m.id,name:f.get('name').trim(),description:f.get('description').trim(),type:f.get('type')};
+      if (['multiply','fixed'].includes(updated.type)) { updated.value=Number(f.get('value')); updated.on=f.get('on') || 'always'; }
       if(!C.validModifier(updated))throw new Error('Проверьте название и значение эффекта.');
       const i=S().bank.modifiers.findIndex(m=>m.id===id);if(i<0)S().bank.modifiers.push(updated);else S().bank.modifiers[i]=updated;
-    });return;
+      if (!G().started && !Specials.eligibleModifier(G(),updated)) Specials.removePlannedItem(G(),Specials.specialKinds[1],updated.id);
+    });
+    const type = editor.querySelector('[name=type]');
+    const showFields = () => {
+      for (const [selector, visible] of [['#effect-value',['multiply','fixed'].includes(type.value)],['#effect-on',type.value==='fixed']]) {
+        const block = editor.querySelector(selector); block.style.display=visible?'':'none'; block.querySelector('input,select').disabled=!visible;
+      }
+    };
+    type.addEventListener('change',showFields); showFields(); return;
+  }
+  if (act === 'plan-edit') {
+    const round = g.rounds.find(r => r.id === roundId);
+    if (g.started || !round) return;
+    modal('Состав спецклеток · ' + round.name, planForm(S(),round,viewTools()), form => {
+      const current = G().rounds.find(r => r.id === round.id);
+      const plan = {cats: form.getAll('plan-cat'), modifiers: []};
+      for (const m of S().bank.modifiers) {
+        const count = Number(form.get('count-' + m.id));
+        if (!Number.isInteger(count) || count < 0 || count > 30) throw new Error('Количество должно быть целым числом от 0 до 30.');
+        for (let i=0; i<count; i++) plan.modifiers.push(m.id);
+      }
+      Specials.savePlan(S(), current, plan);
+    });
+    return;
+  }
+  if (act === 'plan-fill' || act === 'plan-shuffle') {
+    return mutate(s => Specials.distributeSpecials(s,s.game.rounds.find(r=>r.id===roundId),act==='plan-shuffle'),true,'Расстановка спецклеток');
   }
   if(act==='setup-round'){roundId=id;render();return;}
   if(act==='add-round'){if(g.started)return;mutate(s=>{const r=C.blankRound(`Раунд ${g.rounds.length+1}`);s.game.rounds.push(r);roundId=r.id;});return;}
@@ -427,7 +464,16 @@ async function action(act, el) {
   if(act==='final-reveal')return mutate(s=>F.revealFinalAnswer(s.game),true,'Показ ответа финала');
   if(act==='final-judge')return mutate(s=>F.gradeFinalAnswer(s.game,id,el.dataset.correct==='true'),true,'Оценка финального ответа');
   if(act==='answering')return mutate(s=>C.selectAnswering(s.game,id));
-  if(act==='judge')return mutate(s=>C.judgeAnswer(s.game,id,el.dataset.correct==='true'),true,'Оценка ответа');
+  if(act==='judge') {
+    const correct = el.dataset.correct === 'true';
+    if (correct && g.active?.modifier?.type === 'steal') {
+      const amount = num(g.active.price), opponents = g.teams.filter(t=>t.id!==id);
+      modal('У кого забрать ' + amount + ' баллов?', `<label>Соперник<select name="opponent" required>${opponents.length>1?'<option value="">Выберите команду</option>':''}${opponents.map(t=>`<option value="${t.id}">${esc(t.name)} · ${signed(t.score)}</option>`).join('')}</select></label>`,
+        f => C.judgeAnswer(G(),id,true,f.get('opponent')), 'Перевести ' + amount);
+      return;
+    }
+    return mutate(s=>C.judgeAnswer(s.game,id,correct),true,'Оценка ответа');
+  }
   if(act==='reveal')return mutate(s=>C.revealAnswer(s.game));
   if(act==='manual-score'){
     const t=g.teams.find(t=>t.id===id);
@@ -478,7 +524,7 @@ document.addEventListener('change',e=>{
     if(setting==='final-question'){const q=s.bank.themes.flatMap(t=>t.questions).find(q=>q.id===el.value);F.assignFinalQuestion(g,el.dataset.id,q);}
     if(setting==='title')g.title=el.value;
     if(setting==='team-name')g.teams.find(t=>t.id===el.dataset.id).name=el.value;
-    if(setting==='team-count'&&!g.started){const n=Number(el.value);while(g.teams.length<n)g.teams.push({id:C.uid(),name:`Команда ${g.teams.length+1}`,score:0});g.teams=g.teams.slice(0,n);}
+    if(setting==='team-count'&&!g.started){const n=Number(el.value);while(g.teams.length<n)g.teams.push({id:C.uid(),name:`Команда ${g.teams.length+1}`,score:0});g.teams=g.teams.slice(0,n);if(n===1)for(const m of s.bank.modifiers.filter(m=>m.type==='steal'))Specials.removePlannedItem(g,Specials.specialKinds[1],m.id);}
     if(setting==='round-name'&&!g.started)g.rounds.find(r=>r.id===el.dataset.id).name=el.value;
     if(setting==='price'&&!g.started)g.rounds.find(r=>r.id===el.dataset.id).prices[Number(el.dataset.index)]=Number(el.value);
     if(setting==='topic-name'&&!g.started)g.rounds.find(r=>r.id===el.dataset.round).topics.find(t=>t.id===el.dataset.id).name=el.value;

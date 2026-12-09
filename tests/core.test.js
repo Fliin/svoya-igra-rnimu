@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../public/core.js';
 import { seedState } from '../public/seed.js';
+import { legacyState } from './helpers.js';
 const allCells=s=>s.game.rounds.flatMap(r=>r.topics.flatMap(t=>t.cells));
 const regular=s=>allCells(s).find(c=>!c.cat&&!c.modifier);
 const combined=s=>allCells(s).find(c=>c.cat&&c.modifier);
@@ -40,7 +41,7 @@ test('Кот и модификатор учитываются при оценк�
   C.selectAnswering(s.game,second.id);C.judgeAnswer(s.game,second.id,true);assert.equal(second.score,1500);
 });
 test('Коты не повторяются, модификаторы повторяются',()=>{
-  const s=seedState();const cells=allCells(s);s.game.modPool=[s.bank.modifiers[0].id];
+  const s=legacyState();const cells=allCells(s);s.game.modPool=[s.bank.modifiers[0].id];
   for(let i=0;i<3;i++){cells[i].cat=true;cells[i].modifier=true;}
   for(const c of cells.slice(3))c.cat=false;
   C.startGame(s);const qids=[], mids=[];
@@ -48,7 +49,7 @@ test('Коты не повторяются, модификаторы повто�
   assert.equal(new Set(qids).size,3);assert.equal(new Set(mids).size,1);
 });
 test('Недостаточный пул котов и некорректный модификатор блокируют старт',()=>{
-  const s=seedState();s.game.catPool=[];assert.match(C.readiness(s).join(' '),/разных вопросов/);
+  const s=legacyState();s.game.catPool=[];assert.match(C.readiness(s).join(' '),/разных вопросов/);
   s.bank.modifiers[0].value=0;assert.match(C.readiness(s).join(' '),/некорректный модификатор/);
 });
 test('Условия фиксированных эффектов и множители работают для обоих знаков',()=>{
@@ -64,7 +65,7 @@ test('Ручная корректировка не учитывает модиф
   assert.equal(s.game.teams[0].score,-123);assert.equal(C.findCell(s.game,id).cell.played,true);assert.throws(()=>C.setScore(s.game,s.game.teams[0].id,NaN));
 });
 test('Редактирование банка не меняет копию в игре и зафиксированные пулы',()=>{
-  const s=seedState(),cell=regular(s),original=cell.question.text;C.startGame(s);
+  const s=legacyState(),cell=regular(s),original=cell.question.text;C.startGame(s);
   s.bank.themes[0].questions[0].text='Другая формулировка';s.bank.cats.length=0;s.bank.modifiers.length=0;
   assert.equal(cell.question.text,original);assert.equal(C.selectedSpecials(s).cats.length,3);assert.equal(C.selectedSpecials(s).modifiers.length,3);
 });
@@ -74,8 +75,10 @@ test('Редактировать можно только неоткрытые к
   const next=allCells(s).find(c=>!c.played);C.editableCell(s.game,next.id).cell.question.text='Уточнение';assert.equal(next.question.text,'Уточнение');
 });
 test('Репетиция полностью изолирована от настоящего прогресса и банка',()=>{
-  const real=seedState();C.startGame(real);C.openCell(real,combined(real).id);const before=JSON.stringify(real), copy=C.clone(real);
-  C.resetGame(copy);C.startGame(copy,true);C.openCell(copy,regular(copy).id,true);C.selectAnswering(copy.game,copy.game.teams[0].id);C.judgeAnswer(copy.game,copy.game.teams[0].id,true);C.closeQuestion(copy.game);copy.bank.themes[0].name='Проба';
+  const real=seedState();C.startGame(real);C.openCell(real,combined(real).id);real.bank.modifiers=[];
+  const before=JSON.stringify(real), copy=C.rehearsalState(real);
+  assert.deepEqual(copy.game.specialBank,real.game.specialBank);
+  C.openCell(copy,regular(copy).id,true);C.selectAnswering(copy.game,copy.game.teams[0].id);C.judgeAnswer(copy.game,copy.game.teams[0].id,true);C.closeQuestion(copy.game);copy.bank.themes[0].name='Проба';
   assert.equal(JSON.stringify(real),before);
 });
 test('Сохранение восстанавливает активный спецвопрос без повторного розыгрыша',()=>{

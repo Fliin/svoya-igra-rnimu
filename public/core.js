@@ -1,12 +1,13 @@
 import { mediaIssues, mediaSource, questionMedia } from './media.js?v=20261120-media';
 export { safeUrl } from './media.js?v=20261120-media';
 
+import { ALL_IN_PRICE, addSpecialDefaults, emptyPlan, eligibleModifier, reservedCats, layoutIssues, validLayout } from './specials.js';
 export const clone = value => JSON.parse(JSON.stringify(value));
 export const uid = () => globalThis.crypto.randomUUID();
 export const DEFAULT_GAME_TITLE = 'Корпорация Пирожкова';
 export const blankQuestion = () => ({ id: uid(), text: '', image: '', answer: '', answerImage: '' });
 export const blankCell = () => ({ id: uid(), questionId: '', question: null, cat: false, modifier: false, played: false });
-export const blankRound = (name = 'Новый раунд') => ({ id: uid(), name, prices: [100, 200, 300, 400, 500], topics: [] });
+export const blankRound = (name = 'Новый раунд') => ({ id: uid(), name, prices: [100, 200, 300, 400, 500], topics: [], plan: emptyPlan() });
 export const blankFinal = () => ({ enabled: false, topics: [], run: null });
 export function newGame() {
   const round = blankRound('Раунд 1');
@@ -32,12 +33,18 @@ export function questionIssues(q) {
   return issues.concat(mediaIssues(q));
 }
 export function validModifier(m) {
-  return !!m && !!m.name?.trim() && Number.isFinite(m.value) &&
+  if (!m || typeof m.name !== 'string' || !m.name.trim()) return false;
+  if (['rule','steal','allIn'].includes(m.type)) return true;
+  return Number.isFinite(m.value) &&
     (m.type === 'multiply' ? m.value > 0 && m.value <= 100 : m.type === 'fixed' && Math.abs(m.value) <= 1000000 && ['win', 'loss', 'always'].includes(m.on));
 }
 export function selectedSpecials(state) {
   if (state.game.started && state.game.specialBank) return state.game.specialBank;
-  return { cats: state.bank.cats.filter(q => state.game.catPool.includes(q.id)), modifiers: state.bank.modifiers.filter(m => state.game.modPool.includes(m.id)) };
+  const game = state.game, cats = reservedCats(game);
+  const mods = new Set(game.rounds.flatMap(r => r.plan?.modifiers || []));
+  const legacy = game.rounds.some(r => !r.plan);
+  return { cats: state.bank.cats.filter(q => (legacy && game.catPool.includes(q.id)) || cats.has(q.id)),
+    modifiers: state.bank.modifiers.filter(m => eligibleModifier(game, m) && ((legacy && game.modPool.includes(m.id)) || mods.has(m.id))) };
 }
 export function readiness(state) {
   const g = state.game, errors = [], seen = new Set(), specials = selectedSpecials(state);
@@ -48,6 +55,7 @@ export function readiness(state) {
   if (!g.rounds.length) errors.push('Добавьте хотя бы один раунд.');
   let cats = 0, mods = 0;
   for (const r of g.rounds) {
+    if (r.plan) errors.push(...layoutIssues(state, r));
     if (!r.name.trim()) errors.push('Укажите название каждого раунда.');
     if (r.prices.length !== 5 || r.prices.some(p => !Number.isSafeInteger(p) || p <= 0 || p > 1000000)) errors.push(`${r.name}: нужны 5 положительных целых цен до 1 000 000.`);
     if (!r.topics.length || r.topics.length > 6) errors.push(`${r.name}: нужно от 1 до 6 тем.`);
@@ -55,8 +63,8 @@ export function readiness(state) {
       if (!t.name.trim()) errors.push(`${r.name}: у темы нет названия.`);
       if (t.cells.length !== 5) errors.push(`${r.name} / ${t.name}: должно быть 5 клеток.`);
       for (const [i, c] of t.cells.entries()) {
-        if (c.modifier) mods++;
-        if (c.cat) { cats++; continue; }
+        if (!r.plan && c.modifier) mods++;
+        if (c.cat) { if (!r.plan) cats++; continue; }
         for (const issue of questionIssues(c.question)) errors.push(`${r.name} / ${t.name} / ${r.prices[i]}: ${issue}.`);
         if (c.questionId) {
           if (seen.has(c.questionId)) errors.push(`${r.name} / ${t.name}: вопрос повторяется в игре.`);
@@ -65,9 +73,11 @@ export function readiness(state) {
       }
     }
   }
-  if (cats > specials.cats.length) errors.push(`Для ${cats} клеток с котом нужно ${cats} разных вопросов; выбрано ${specials.cats.length}.`);
+  const reserved = reservedCats(g);
+  const legacyCats = specials.cats.filter(q => g.catPool.includes(q.id) && !reserved.has(q.id));
+  if (cats > legacyCats.length) errors.push(`Для ${cats} клеток с котом нужно ${cats} разных вопросов из общего пула; доступно ${legacyCats.length}.`);
   for (const q of specials.cats) for (const issue of questionIssues(q)) errors.push(`Кот «${q.text.slice(0, 35) || 'без названия'}»: ${issue}.`);
-  if (mods && !specials.modifiers.length) errors.push('Выберите хотя бы один модификатор в пул игры.');
+  if (mods && !specials.modifiers.some(m => g.modPool.includes(m.id) && eligibleModifier(g, m))) errors.push('Выберите хотя бы один модификатор в пул игры.');
   if (specials.modifiers.some(m => !validModifier(m))) errors.push('В пуле есть некорректный модификатор.');
   return errors.concat(finalReadiness(state));
 }
@@ -93,6 +103,14 @@ export function startGame(state, rehearsal = false) {
   state.game.specialBank = clone(selectedSpecials(state));
   state.game.started = true;
   state.game.finished = false;
+}
+export function rehearsalState(state) {
+  const copy = clone(state);
+  const frozen = copy.game.specialBank;
+  resetGame(copy);
+  startGame(copy, true);
+  if (state.game.started && frozen) copy.game.specialBank = frozen;
+  return copy;
 }
 export function findCell(g, cellId) {
   for (const r of g.rounds) for (const t of r.topics) {
@@ -124,20 +142,27 @@ export function openCell(state, id, rehearsal = false, random = Math.random) {
   const specials = selectedSpecials(state);
   let question = cell.question;
   if (cell.cat) {
-    question = draw(specials.cats.filter(q => !g.usedCats.includes(q.id)), random);
+    const reserved = reservedCats(g);
+    question = round.plan ? clone(specials.cats.find(q => q.id === cell.catId && !g.usedCats.includes(q.id)) || null)
+      : draw(specials.cats.filter(q => g.catPool.includes(q.id) && !reserved.has(q.id) && !g.usedCats.includes(q.id)), random);
     if (!question && !rehearsal) throw new Error('В пуле закончились коты.');
   }
-  const modifier = cell.modifier ? draw(specials.modifiers, random) : null;
+  let modifier = null;
+  if (cell.modifier) {
+    const available = specials.modifiers.filter(m => eligibleModifier(g, m));
+    modifier = round.plan ? clone(available.find(m => m.id === cell.modifierId) || null) : draw(available.filter(m => g.modPool.includes(m.id)), random);
+  }
   if (cell.modifier && !modifier && !rehearsal) throw new Error('Пул модификаторов пуст.');
   if (cell.cat && question) g.usedCats.push(question.id);
   g.roundId = round.id;
   g.active = { cellId: id, topic: topic.name, question: clone(question || { text: 'Здесь пока нет вопроса', answer: 'Заполните эту клетку перед настоящей игрой.' }), cat: cell.cat, modifier,
-    stage: cell.cat || cell.modifier ? 'special' : 'question', price: round.prices[index], teamId: '', answeringTeamId: '', attempts: [], catPriceConfirmed: !cell.cat };
+    stage: cell.cat || cell.modifier ? 'special' : 'question', price: modifier?.type === 'allIn' ? ALL_IN_PRICE : round.prices[index], teamId: '', answeringTeamId: '', attempts: [], catPriceConfirmed: !cell.cat };
 }
 export function confirmSpecial(g, price, teamId) {
   const a = g.active;
   if (!a || a.stage !== 'special') throw new Error('Нет открытого специального события.');
   if (a.cat) {
+    if (a.modifier?.type === 'allIn') price = ALL_IN_PRICE;
     if (!Number.isSafeInteger(price) || price <= 0 || price > 1000000) throw new Error('Цена кота должна быть целым числом от 1 до 1 000 000.');
     if (!g.teams.some(t => t.id === teamId)) throw new Error('Выберите команду для кота.');
     a.price = price; a.teamId = teamId; a.answeringTeamId = teamId; a.catPriceConfirmed = true;
@@ -156,15 +181,24 @@ export function revealAnswer(g) {
   g.active.stage = 'answer';
   g.active.resolution = { correct: null };
 }
-export function judgeAnswer(g, teamId, correct) {
+export function judgeAnswer(g, teamId, correct, opponentId) {
   const a = g.active, team = g.teams.find(t => t.id === teamId);
   if (!a || a.stage !== 'question' || !team || a.answeringTeamId !== teamId || a.attempts.includes(teamId) || typeof correct !== 'boolean') throw new Error('Сначала выберите доступную отвечающую команду.');
   const delta = scoreDelta(a.price, a.modifier, correct ? 1 : -1);
   if (!Number.isSafeInteger(team.score + delta)) throw new Error('Счёт вышел за допустимый диапазон.');
+  let opponent;
+  if (correct && a.modifier?.type === 'steal') {
+    opponent = g.teams.find(t => t.id === opponentId && t.id !== teamId);
+    if (!opponent) throw new Error('Выберите команду, у которой снимаются баллы.');
+    if (!Number.isSafeInteger(opponent.score - delta)) throw new Error('Счёт соперника вышел за допустимый диапазон.');
+    opponent.score -= delta;
+    g.log.push({ id: uid(), time: Date.now(), team: opponent.name, delta: -delta, reason: `${a.topic} · Перевод команде «${team.name}»`, cellId: a.cellId });
+  }
   team.score += delta;
   g.log.push({ id: uid(), time: Date.now(), team: team.name, delta, reason: `${a.topic} · ${correct ? 'Верно' : 'Неверно'}`, cellId: a.cellId });
   if (correct) {
     a.resolution = { correct: true, teamId, delta };
+    if (opponent) a.resolution.opponentId = opponent.id;
     a.stage = 'answer';
   } else {
     a.attempts.push(teamId);
@@ -173,7 +207,7 @@ export function judgeAnswer(g, teamId, correct) {
   return delta;
 }
 export function scoreDelta(price, modifier, sign) {
-  let value = sign * price;
+  let value = sign * (modifier?.type === 'allIn' ? ALL_IN_PRICE : price);
   if (modifier?.type === 'multiply') value *= modifier.value;
   if (modifier?.type === 'fixed' && (modifier.on === 'always' || modifier.on === (sign > 0 ? 'win' : 'loss'))) value += modifier.value;
   return Math.round(value);
@@ -222,7 +256,7 @@ export function validSavedState(s) {
     g.teams.every(t=>text(t.id)&&text(t.name)&&Number.isSafeInteger(t.score)) &&
     array(g.rounds) && g.rounds.every(r=>text(r.id)&&text(r.name)&&array(r.prices)&&r.prices.length===5&&
       array(r.topics)&&r.topics.every(t=>text(t.id)&&text(t.name)&&array(t.cells)&&t.cells.length===5&&
-        t.cells.every(c=>text(c.id)&&text(c.questionId)&&(c.question===null||question(c.question))))) &&
+        t.cells.every(c=>text(c.id)&&text(c.questionId)&&(c.question===null||question(c.question))))) && g.rounds.every(r => validLayout(r)) &&
     array(g.catPool) && array(g.modPool) && array(g.usedCats) && array(g.log) &&
     (g.final===undefined||(g.final&&typeof g.final.enabled==='boolean'&&array(g.final.topics)&&g.final.topics.length<=5&&g.final.topics.every(t=>text(t.id)&&text(t.themeId)&&text(t.name)&&text(t.questionId)&&(t.question===null||question(t.question)))&&(!g.final.run||['veto','bets','question','review','complete'].includes(g.final.run.stage)))) &&
     (!g.active || (text(g.active.cellId) && ['special','question','answer'].includes(g.active.stage) &&
@@ -239,6 +273,6 @@ export function loadState(storage, fallback) {
     if (!validSavedState(s)) throw new Error();
     if(s.game.final===undefined)s.game.final=blankFinal();
     if (s.game.title === 'Своя игра · РНИМУ') s.game.title = DEFAULT_GAME_TITLE;
-    return { state: s, warning: '' };
+    return { state: addSpecialDefaults(s), warning: '' };
   } catch { return { state: fallback(), warning: 'Не удалось прочитать сохранение. Исходные данные не перезаписаны. Откройте приложение в прежнем браузере или проверьте доступ к хранилищу.' }; }
 }

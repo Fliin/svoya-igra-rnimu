@@ -1,0 +1,17 @@
+.effect-count {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.5rem;
+  align-items: center;
+  gap: .75rem;
+  margin: .55rem 0;
+}
+.effect-count input { text-align: center; }
+.placement-list { margin-top: 1rem; }
+.placement-list summary { cursor: pointer; font-weight: 600; }
+.placement-list ul { padding: 0; list-style: none; }
+.placement-list li { display: grid; gap: .35rem; padding: .6rem 0; border-top: 1px solid var(--line); }
+.placement-list li span { overflow-wrap: anywhere; color: var(--muted); }
+.special-effect > span { flex-shrink: 0; }
+@media (max-width: 580px) {
+  .special-effect > span { font-size: 1.8rem; }
+}
