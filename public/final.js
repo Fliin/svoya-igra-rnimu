@@ -1,4 +1,4 @@
-import { clone, uid, blankFinal, finalReadiness, questionIssues, blankQuestion } from './core.js?v=20261218-youtube';
+import { clone, uid, blankFinal, finalReadiness, questionIssues, blankQuestion } from './core.js?v=20261218-roundthemes';
 
 export const blankFinalTopic = () => ({ id:uid(), themeId:'', name:'', questionId:'', question:null });
 export function configureFinal(g, enabled) {

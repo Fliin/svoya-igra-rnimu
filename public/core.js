@@ -21,6 +21,31 @@ export function topicFromTheme(theme, assign = false) {
     return cell;
   }) };
 }
+// A bank theme is reserved by its ID even if its title on the board changes.
+// The final has its own selection. Older games can have more than one assignment.
+export function roundThemeUsage(game) {
+  const usage = new Map();
+  for (const [index, round] of game.rounds.entries()) {
+    const label = round.name.trim() || `Раунд ${index + 1}`;
+    for (const topic of round.topics) {
+      if (!topic.themeId) continue;
+      if (!usage.has(topic.themeId)) usage.set(topic.themeId, { name: topic.name, rounds: [] });
+      usage.get(topic.themeId).rounds.push(label);
+    }
+  }
+  return usage;
+}
+export function addRoundTopic(state, roundId, themeId) {
+  const game = state.game;
+  if (game.started) throw new Error('Игра уже началась.');
+  const round = game.rounds.find(r => r.id === roundId);
+  const theme = state.bank.themes.find(t => t.id === themeId);
+  if (!round || !theme) throw new Error('Выберите раунд и тему из банка.');
+  const used = roundThemeUsage(game).get(themeId);
+  if (used) throw new Error(`Тема уже выбрана в раунде «${used.rounds[0]}».`);
+  if (round.topics.length >= 6) throw new Error('В раунде уже 6 тем.');
+  round.topics.push(topicFromTheme(theme));
+}
 export function questionIssues(q) {
   if (!q) return ['не назначен вопрос'];
   const issues = [];
@@ -53,6 +78,11 @@ export function readiness(state) {
   if (g.teams.some(t => !t.name.trim())) errors.push('Заполните названия команд.');
   if (new Set(g.teams.map(t => t.name.trim().toLowerCase())).size !== g.teams.length) errors.push('Названия команд должны различаться.');
   if (!g.rounds.length) errors.push('Добавьте хотя бы один раунд.');
+  if (!g.started) {
+    for (const { name, rounds } of roundThemeUsage(g).values()) {
+      if (rounds.length > 1) errors.push(`Тема «${name}» выбрана несколько раз (${rounds.join(', ')}). Оставьте её в одном раунде.`);
+    }
+  }
   let cats = 0, mods = 0;
   for (const r of g.rounds) {
     if (r.plan) errors.push(...layoutIssues(state, r));

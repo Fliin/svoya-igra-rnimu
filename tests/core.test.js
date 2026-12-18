@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../public/core.js';
 import { seedState } from '../public/seed.js';
+import { createBackup, readBackup } from '../public/transfer.js';
 import { legacyState } from './helpers.js';
 const allCells=s=>s.game.rounds.flatMap(r=>r.topics.flatMap(t=>t.cells));
 const regular=s=>allCells(s).find(c=>!c.cat&&!c.modifier);
@@ -13,9 +14,52 @@ test('Проверки цен, команд, размеров поля и пус
   s.game.rounds[0].topics.push(C.clone(s.game.rounds[0].topics[0]));regular(s).question.answer='';
   const errors=C.readiness(s).join(' ');assert.match(errors,/Названия команд/);assert.match(errors,/5 положительных/);assert.match(errors,/до 6 тем/);assert.match(errors,/нет текста, картинки или видео ответа/);
 });
-test('Повторы вопросов запрещены между раундами; темы повторять можно',()=>{
-  const s=seedState(), r=C.blankRound('Раунд 2');r.topics=[C.topicFromTheme(s.bank.themes[0],true)];s.game.rounds.push(r);
-  assert.match(C.readiness(s).join(' '),/повторяется/);
+test('Тема резервируется сразу, даже без вопросов и после переименования на поле',()=>{
+  const s=seedState(), first=C.blankRound('Начало'), second=C.blankRound('Продолжение');
+  s.game.rounds=[first,second];
+  const [a,b]=s.bank.themes;
+  C.addRoundTopic(s,first.id,a.id);
+  first.topics[0].name='Название для игроков';
+  assert.deepEqual(C.roundThemeUsage(s.game).get(a.id).rounds,['Начало']);
+  for(const round of [first,second]) {
+    assert.throws(()=>C.addRoundTopic(s,round.id,a.id),/уже выбрана.*Начало/);
+  }
+  assert.equal(first.topics.length,1);
+  assert.equal(second.topics.length,0);
+  C.addRoundTopic(s,second.id,b.id);
+  assert.throws(()=>C.addRoundTopic(s,first.id,b.id),/уже выбрана.*Продолжение/);
+});
+test('Удаление темы или всего раунда освобождает тему для другого раунда',()=>{
+  const s=seedState(), first=s.game.rounds[0], second=C.blankRound('Раунд 2');
+  s.game.rounds.push(second);
+  const {themeId}=first.topics.shift();
+  assert.equal(C.roundThemeUsage(s.game).has(themeId),false);
+  C.addRoundTopic(s,second.id,themeId);
+  assert.equal(second.topics[0].themeId,themeId);
+  s.game.rounds.pop();
+  C.addRoundTopic(s,first.id,themeId);
+  assert.equal(first.topics.length,6);
+});
+test('Старые повторы тем сохраняются в JSON и видны до старта даже при разных вопросах',()=>{
+  const s=seedState(), r=C.blankRound('Разминка');
+  const copy=C.topicFromTheme(s.bank.themes[0],true);
+  for(const cell of copy.cells) cell.questionId=cell.question.id=C.uid();
+  r.topics.push(copy);
+  s.game.rounds.push(r);
+  const restored=readBackup(createBackup(s));
+  assert.equal(restored.game.rounds[1].topics[0].themeId,copy.themeId);
+  const errors=C.readiness(restored);
+  assert.equal(errors.length,1);
+  assert.match(errors[0],/выбрана несколько раз.*Раунд 1.*Разминка/);
+  assert.throws(()=>C.startGame(restored),/не готова/);
+  restored.game.rounds.pop();
+  assert.deepEqual(C.readiness(restored),[]);
+});
+test('Один вопрос нельзя назначить в разные раунды даже в разных темах',()=>{
+  const s=seedState(), r=C.blankRound('Раунд 2');
+  const theme={...s.bank.themes[0],id:C.uid(),name:'Другая тема'};
+  r.topics=[C.topicFromTheme(theme,true)];s.game.rounds.push(r);
+  assert.match(C.readiness(s).join(' '),/вопрос повторяется/);
   assert.throws(()=>C.assignQuestion(s.game,r.topics[0].cells[0].id,s.bank.themes[0].questions[0]),/уже назначен/);
 });
 test('Верный ответ начисляется один раз, сразу открывается ответ',()=>{

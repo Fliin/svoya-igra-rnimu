@@ -1,10 +1,10 @@
-import * as C from './core.js?v=20261218-youtube';
-import { seedState } from './seed.js?v=20261218-youtube';
+import * as C from './core.js?v=20261218-roundthemes';
+import { seedState } from './seed.js?v=20261218-roundthemes';
 import { UndoHistory } from './undo.js';
-import { createBackup, readBackup, backupSummary, planQuestionImport, applyQuestionImport, MAX_FILE_SIZE } from './transfer.js?v=20261218-youtube';
+import { createBackup, readBackup, backupSummary, planQuestionImport, applyQuestionImport, MAX_FILE_SIZE } from './transfer.js?v=20261218-roundthemes';
 import { readExcelRows, MAX_EXCEL_SIZE } from './excel.js';
-import * as F from './final.js?v=20261218-youtube';
-import { finalSettings, finalBody, podiumBody } from './final-view.js?v=20261218-youtube';
+import * as F from './final.js?v=20261218-roundthemes';
+import { finalSettings, finalBody, podiumBody } from './final-view.js?v=20261218-roundthemes';
 import { mediaIssues, mediaSource, questionMedia } from './media.js?v=20261218-youtube';
 
 import * as Specials from './specials.js';
@@ -123,6 +123,23 @@ function bank() {
   }
   return `${header('Банк вопросов','Всё для вечера, который запомнится.')}<main class="page-shell"><section class="panel import-panel"><div><h2>Вопросы из Excel</h2><p class="muted">Одна строка — один вопрос. Файл добавляет темы и вопросы только в банк.</p></div><div class="actions"><a class="button-link" href="./templates/questions-template.xlsx" download="Шаблон вопросов.xlsx">Скачать шаблон Excel</a>${btn('Импорт Excel','import-excel','','primary')}</div></section><div class="tabs" role="group" aria-label="Разделы банка">${[['themes','Темы и вопросы'],['cats','Коты в мешке'],['mods','Модификаторы']].map(([id,label])=>btn(label,'bank-tab',`data-id="${id}" aria-pressed="${bankTab===id}"`,bankTab===id?'selected':'')).join('')}</div>${body}</main>`;
 }
+function addTopicControls(game, round, themes) {
+  const usage = C.roundThemeUsage(game);
+  const locked = game.started || round.topics.length >= 6;
+  const available = themes.some(theme => !usage.has(theme.id));
+  const placeholder = !themes.length ? 'Банк тем пуст' : available ? 'Выберите тему' : 'Все темы уже выбраны';
+  const options = themes.map(theme => {
+    const used = usage.get(theme.id);
+    const note = used ? ` (уже выбрана · ${esc(used.rounds.join(', '))})` : '';
+    return `<option value="${esc(theme.id)}" ${used ? 'disabled' : ''}>${esc(theme.name)}${note}</option>`;
+  }).join('');
+  return `<div class="add-topic">
+    <label>Тема из банка<select id="theme-to-add" ${locked ? 'disabled' : ''}>
+      <option value="">${placeholder}</option>${options}
+    </select></label>
+    ${btn('Добавить тему', 'add-topic', locked || !available ? 'disabled' : '')}
+  </div>`;
+}
 function setup() {
   const g = G(), b = S().bank, errors = C.readiness(S());
   const r = g.rounds.find(r=>r.id===roundId) || g.rounds[0]; roundId = r?.id;
@@ -141,7 +158,7 @@ function setup() {
         <div class="topic-tools">${field('Название на поле','topic-name',t.name,`data-setting="topic-name" data-id="${t.id}" data-round="${r.id}" ${g.started?'disabled':''}`)}${btn('Убрать тему','delete-topic',`data-id="${t.id}" data-round="${r.id}" ${g.started?'disabled':''}`,'quiet danger small')}</div>
         <div class="cell-editor-grid">${t.cells.map((c,i)=>`<button class="edit-cell ${c.played?'played':''}" data-act="edit-cell" data-id="${c.id}" ${c.played||g.active?.cellId===c.id||g.finished?'disabled':''}><span class="cell-price">${num(r.prices[i])}</span><span class="cell-question">${c.cat?'Кот в мешке':esc(c.question?.text || (c.question ? questionLabel(c.question) : 'Назначить вопрос'))}</span><span class="cell-flags">${c.played?'Сыгран':`${c.cat?'КОТ ':''}${c.modifier?'ЭФФЕКТ ':''}${!c.cat&&C.questionIssues(c.question).length?'НЕ ЗАПОЛНЕН':''}`}</span></button>`).join('')}</div>
       </details>`).join('')}
-  </div><div class="add-topic"><label>Тема из банка<select id="theme-to-add" ${g.started||r.topics.length>=6?'disabled':''}><option value="">Выберите тему</option>${b.themes.map(t=>`<option value="${t.id}" ${r.topics.some(x=>x.themeId===t.id)?'disabled':''}>${esc(t.name)}</option>`).join('')}</select></label>${btn('Добавить тему','add-topic',`${g.started||r.topics.length>=6?'disabled':''}`)}</div>`:'<p class="empty">Добавьте первый раунд.</p>'}</section>${layoutPanel(S(),r,viewTools())}${g.rounds.some(round=>!round.plan)?`<section class="panel"><h2>Общий пул для раундов без расстановки</h2><p class="muted">${g.started?'Пулы зафиксированы при старте. Изменения банка войдут в следующую игру.':'Выберите, что может случайно выпасть в специальных клетках. Модификаторы могут повторяться.'}</p><div class="form-grid"><div><h3>Коты в мешке</h3>${b.cats.map(q=>`<label class="check-row"><input type="checkbox" data-setting="cat-pool" value="${q.id}" ${g.catPool.includes(q.id)?'checked':''} ${g.started?'disabled':''}><span>${esc(q.text || questionLabel(q))}</span></label>`).join('') || '<p class="muted">Добавьте котов в банке.</p>'}</div><div><h3>Модификаторы</h3>${b.modifiers.filter(m=>Specials.eligibleModifier(g,m)).map(m=>`<label class="check-row"><input type="checkbox" data-setting="mod-pool" value="${m.id}" ${g.modPool.includes(m.id)?'checked':''} ${g.started?'disabled':''}><span>${esc(m.name)}</span></label>`).join('') || '<p class="muted">Создайте модификатор в банке.</p>'}</div></div></section>`:''}${finalSettings(S(),viewTools())}</div><aside class="setup-aside"><section class="panel readiness"><div class="readiness-symbol ${errors.length?'amber':''}">${svg(errors.length?'sliders':'check')}</div><h2>${errors.length?'Ещё немного подготовки':'Всё готово'}</h2><p class="muted">${errors.length?`Нужно исправить: ${errors.length}`:'Вопросы назначены, команды ждут.'}</p>${errors.length?`<ul class="error-list">${errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:'<p class="ready-line">Можно начинать вечер</p>'}<div class="stack">${btn(g.started?'Продолжить игру':'Начать игру','play',errors.length&&!g.started?'disabled':'','primary')}${btn('Репетиция','rehearse')}<p class="tiny muted">Репетиция доступна даже для неполной игры. Настоящий прогресс не изменится.</p></div></section>${backupPanel()}<section class="panel reset-panel"><h3>Начать заново</h3><p class="muted">Сбросить счёт и прогресс, сохранив поле и банк вопросов.</p>${btn('Сбросить прогресс','reset','','quiet danger')}${btn('Новая пустая игра','new-game','','quiet danger')}</section></aside></main>`;
+  </div>${addTopicControls(g,r,b.themes)}`:'<p class="empty">Добавьте первый раунд.</p>'}</section>${layoutPanel(S(),r,viewTools())}${g.rounds.some(round=>!round.plan)?`<section class="panel"><h2>Общий пул для раундов без расстановки</h2><p class="muted">${g.started?'Пулы зафиксированы при старте. Изменения банка войдут в следующую игру.':'Выберите, что может случайно выпасть в специальных клетках. Модификаторы могут повторяться.'}</p><div class="form-grid"><div><h3>Коты в мешке</h3>${b.cats.map(q=>`<label class="check-row"><input type="checkbox" data-setting="cat-pool" value="${q.id}" ${g.catPool.includes(q.id)?'checked':''} ${g.started?'disabled':''}><span>${esc(q.text || questionLabel(q))}</span></label>`).join('') || '<p class="muted">Добавьте котов в банке.</p>'}</div><div><h3>Модификаторы</h3>${b.modifiers.filter(m=>Specials.eligibleModifier(g,m)).map(m=>`<label class="check-row"><input type="checkbox" data-setting="mod-pool" value="${m.id}" ${g.modPool.includes(m.id)?'checked':''} ${g.started?'disabled':''}><span>${esc(m.name)}</span></label>`).join('') || '<p class="muted">Создайте модификатор в банке.</p>'}</div></div></section>`:''}${finalSettings(S(),viewTools())}</div><aside class="setup-aside"><section class="panel readiness"><div class="readiness-symbol ${errors.length?'amber':''}">${svg(errors.length?'sliders':'check')}</div><h2>${errors.length?'Ещё немного подготовки':'Всё готово'}</h2><p class="muted">${errors.length?`Нужно исправить: ${errors.length}`:'Вопросы назначены, команды ждут.'}</p>${errors.length?`<ul class="error-list">${errors.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:'<p class="ready-line">Можно начинать вечер</p>'}<div class="stack">${btn(g.started?'Продолжить игру':'Начать игру','play',errors.length&&!g.started?'disabled':'','primary')}${btn('Репетиция','rehearse')}<p class="tiny muted">Репетиция доступна даже для неполной игры. Настоящий прогресс не изменится.</p></div></section>${backupPanel()}<section class="panel reset-panel"><h3>Начать заново</h3><p class="muted">Сбросить счёт и прогресс, сохранив поле и банк вопросов.</p>${btn('Сбросить прогресс','reset','','quiet danger')}${btn('Новая пустая игра','new-game','','quiet danger')}</section></aside></main>`;
 }
 const viewTools = () => ({esc,btn,num,signed,svg,questionContent,questionLabel});
 function scoreBoard() {
@@ -472,7 +489,7 @@ async function action(act, el) {
   if(act==='delete-round'){if(g.started||!await confirmAction('Удалить раунд и его клетки?'))return;mutate(s=>{s.game.rounds=s.game.rounds.filter(r=>r.id!==id);s.game.roundId=s.game.rounds[0]?.id||'';});return;}
   if(act==='add-topic'){
     if(g.started)return;const tid=document.querySelector('#theme-to-add').value;if(!tid)return toast('Сначала выберите тему из банка.');
-    mutate(s=>{const r=s.game.rounds.find(r=>r.id===roundId);if(r.topics.length>=6)throw new Error('В раунде уже 6 тем.');r.topics.push(C.topicFromTheme(s.bank.themes.find(t=>t.id===tid)));});return;
+    mutate(s=>C.addRoundTopic(s,roundId,tid));return;
   }
   if(act==='delete-topic'){if(g.started||!await confirmAction('Убрать тему и её клетки из раунда? Банк сохранится.'))return;mutate(s=>{const r=s.game.rounds.find(r=>r.id===el.dataset.round);r.topics=r.topics.filter(t=>t.id!==id);});return;}
   if(act==='edit-cell')return cellModal(id);
