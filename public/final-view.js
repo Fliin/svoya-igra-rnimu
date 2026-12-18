@@ -1,4 +1,4 @@
-import { betsReady, rankTeams } from './final.js?v=20261120-media';
+import { betsReady, rankTeams } from './final.js?v=20261218-youtube';
 
 export function finalSettings(state, {esc,btn,questionLabel}) {
   const g=state.game,f=g.final;

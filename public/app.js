@@ -1,11 +1,11 @@
-import * as C from './core.js?v=20261208-specials';
-import { seedState } from './seed.js?v=20261208-specials';
+import * as C from './core.js?v=20261218-youtube';
+import { seedState } from './seed.js?v=20261218-youtube';
 import { UndoHistory } from './undo.js';
-import { createBackup, readBackup, backupSummary, planQuestionImport, applyQuestionImport, MAX_FILE_SIZE } from './transfer.js?v=20261208-specials';
+import { createBackup, readBackup, backupSummary, planQuestionImport, applyQuestionImport, MAX_FILE_SIZE } from './transfer.js?v=20261218-youtube';
 import { readExcelRows, MAX_EXCEL_SIZE } from './excel.js';
-import * as F from './final.js?v=20261120-media';
-import { finalSettings, finalBody, podiumBody } from './final-view.js?v=20261120-media';
-import { mediaIssues, mediaSource, questionMedia } from './media.js?v=20261120-media';
+import * as F from './final.js?v=20261218-youtube';
+import { finalSettings, finalBody, podiumBody } from './final-view.js?v=20261218-youtube';
+import { mediaIssues, mediaSource, questionMedia } from './media.js?v=20261218-youtube';
 
 import * as Specials from './specials.js';
 import { types, effectText, layoutPanel, planForm, cellSpecialFields } from './special-view.js';
@@ -70,7 +70,7 @@ function qFromForm(form, id) {
   if (issues.length) throw new Error(issues.join('. '));
   return question;
 }
-const questionLabel = q => q?.video ? 'Вопрос с видео' : q?.image ? 'Вопрос с картинкой' : 'Вопрос без текста';
+const questionLabel = q => questionMedia(q).kind === 'video' ? 'Вопрос с видео' : q?.image ? 'Вопрос с картинкой' : 'Вопрос без текста';
 function toast(message) {
   const el = document.querySelector('#toast'); el.textContent = message; el.classList.add('visible');
   clearTimeout(toast.timer); toast.timer = setTimeout(() => el.classList.remove('visible'), 4500);
@@ -136,9 +136,11 @@ function scoreBoard() {
 function mediaFigure(source, kind, label) {
   const src = `data-media-src="${esc(source.src)}"`;
   const name = esc(label);
-  const link = `<a class="media-link" href="${esc(source.link)}" target="_blank" rel="noopener noreferrer">Открыть отдельно</a>`;
-  if (source.kind === 'drive') {
-    return `<figure class="media media-player"><iframe ${src} title="${name}" allow="fullscreen" allowfullscreen></iframe>${link}</figure>`;
+  const youtube = source.kind === 'youtube';
+  const link = `<a class="media-link" href="${esc(source.link)}" target="_blank" rel="noopener noreferrer">${youtube ? 'Открыть на YouTube' : 'Открыть отдельно'}</a>`;
+  if (youtube || source.kind === 'drive') {
+    const permissions = youtube ? 'fullscreen; encrypted-media; picture-in-picture; web-share' : 'fullscreen';
+    return `<figure class="media media-player"><iframe ${src} title="${name}" referrerpolicy="strict-origin-when-cross-origin" allow="${permissions}" allowfullscreen></iframe>${link}</figure>`;
   }
   const player = kind === 'video'
     ? `<video ${src} aria-label="${name}" controls playsinline preload="metadata"></video>`
@@ -182,7 +184,7 @@ function previewMedia(button) {
   otherPreview?.replaceChildren();
   const source = mediaSource(url, kind);
   preview.innerHTML = source ? mediaFigure(source, kind, button.getAttribute('aria-label'))
-    : '<p class="form-error" role="status">Вставьте прямую ссылку на файл или ссылку Google Диска.</p>';
+    : '<p class="form-error" role="status">Вставьте ссылку на конкретный ролик YouTube, файл Google Диска или прямую ссылку на файл.</p>';
   mountMedia(preview);
 }
 function game() {
@@ -256,7 +258,11 @@ editor.addEventListener('close',()=>{
 });
 editor.addEventListener('input', e => {
   if (e.target.matches('[data-media-input]')) {
-    e.target.closest('.editor-media').querySelector('.editor-media-preview').replaceChildren();
+    const fieldset = e.target.closest('.editor-media');
+    fieldset.querySelector('.editor-media-preview').replaceChildren();
+    if (e.target.matches('input') && mediaSource(e.target.value, 'video')?.kind === 'youtube') {
+      fieldset.querySelector('select').value = 'video';
+    }
   }
 });
 editor.addEventListener('submit', e=>{
@@ -269,7 +275,7 @@ editor.addEventListener('submit', e=>{
 function questionModal(kind, id, tid) {
   const list = kind==='cat'?S().bank.cats:S().bank.themes.find(t=>t.id===tid).questions;
   const q = list.find(q=>q.id===id) || C.blankQuestion();
-  modal(kind==='cat'?'Кот в мешке':'Редактор вопроса',qFields(q)+`<p class="tiny muted">Для каждой стороны можно использовать текст, картинку или видео. Подходят прямые ссылки на файлы и ссылки Google Диска с доступом по ссылке.</p>`,f=>{
+  modal(kind==='cat'?'Кот в мешке':'Редактор вопроса',qFields(q)+`<p class="tiny muted">Для вопроса и ответа подходят прямые ссылки на файлы, ссылки Google Диска и YouTube, включая Shorts.</p>`,f=>{
     const updated=qFromForm(f,q.id);
     const target=kind==='cat'?S().bank.cats:S().bank.themes.find(t=>t.id===tid).questions;
     const index=target.findIndex(x=>x.id===id); if(index<0)target.push(updated);else target[index]=updated;

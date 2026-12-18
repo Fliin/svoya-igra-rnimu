@@ -7,6 +7,65 @@ import { EXCEL_HEADERS, applyQuestionImport, createBackup, planQuestionImport, r
 
 const drive = 'https://drive.google.com/file/d/Example_42/view?usp=sharing&resourcekey=0-example';
 const mp4 = 'https://files.example.org/answer.mp4';
+const youtubeId = 'M7lc1UVf-VE';
+const watch = 'https://www.youtube.com/watch?v=' + youtubeId;
+const embed = 'https://www.youtube.com/embed/' + youtubeId + '?playsinline=1';
+
+test('YouTube watch, share, Shorts and live URLs embed only the chosen video', () => {
+  for (const link of [
+    watch + '&list=playlist&autoplay=1',
+    'https://youtu.be/' + youtubeId + '?si=example',
+    'https://m.youtube.com/watch?v=' + youtubeId,
+    'https://youtube.com/shorts/' + youtubeId + '/',
+    'https://www.youtube.com/live/' + youtubeId,
+    embed
+  ]) {
+    assert.deepEqual(mediaSource(link, 'video'), { kind: 'youtube', src: embed, link: watch });
+  }
+  const privateEmbed = embed.replace('youtube.com', 'youtube-nocookie.com');
+  assert.equal(mediaSource(privateEmbed, 'video').src, privateEmbed);
+  assert.equal(mediaSource(mp4, 'video').kind, 'video');
+});
+
+test('YouTube preserves timestamps and valid end times without copying player controls', () => {
+  for (const suffix of ['&t=1m5s', '&start=65', '#t=65s']) {
+    assert.deepEqual(mediaSource(watch + suffix, 'video'), {
+      kind: 'youtube', src: embed + '&start=65', link: watch + '&t=65s'
+    });
+  }
+  assert.equal(mediaSource(embed + '&start=2&end=15&controls=0', 'video').src, embed + '&start=2&end=15');
+  assert.equal(mediaSource(watch + '&t=1h&end=1', 'video').src, embed + '&start=3600');
+  assert.equal(mediaSource(watch + '&t=invalid', 'video').src, embed);
+});
+
+test('Only supported YouTube hosts and individual video IDs can create an iframe', () => {
+  assert.equal(mediaSource('https://youtube.com.evil.example/watch?v=' + youtubeId, 'video').kind, 'video');
+  assert.equal(mediaSource('https://user@youtube.com/watch?v=' + youtubeId, 'video'), null);
+  assert.equal(mediaSource('https://youtu.be/' + youtubeId + '/extra', 'video'), null);
+  assert.equal(mediaSource('https://youtube.com/watch?v=short', 'video'), null);
+  const playlist = 'https://youtube.com/playlist?list=example';
+  assert.equal(mediaSource(playlist, 'video'), null);
+  const state = seedState();
+  state.bank.themes[0].questions[0].video = playlist;
+  const restored = readBackup(createBackup(state)).bank.themes[0].questions[0];
+  assert.equal(restored.video, playlist);
+  assert.ok(questionIssues(restored).some(issue => issue.includes('YouTube')));
+});
+
+test('YouTube question and answer links survive Excel and JSON, including older image fields', () => {
+  const state = seedState();
+  const short = 'https://youtu.be/' + youtubeId + '?t=5';
+  const row = ['Ролики', '', '', '', '', short, watch];
+  const plan = planQuestionImport([EXCEL_HEADERS, row], state.bank);
+  assert.deepEqual(plan.errors, []);
+  assert.equal(applyQuestionImport(state, plan), 1);
+  const q = readBackup(createBackup(state)).bank.themes.at(-1).questions[0];
+  for (const question of [q, { image: short, answerImage: watch }]) {
+    assert.deepEqual(questionIssues(question), []);
+    assert.deepEqual(questionMedia(question), { kind: 'video', url: short });
+    assert.deepEqual(questionMedia(question, true), { kind: 'video', url: watch });
+  }
+});
 
 test('Drive uses the file preview and retains the resource key', () => {
   const expected = {

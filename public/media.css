@@ -60,6 +60,27 @@
 .editor-media-preview .media img {
   max-height: 30vh;
 }
+/* Leave room above the fixed scoreboard for judging on laptop and projector screens. */
+@media (min-width: 1001px) and (max-height: 900px) {
+  .game-shell:has(.question-stage .media-player) {
+    padding-top: 10px;
+  }
+  .question-stage:has(.media-player) .answering-controls + .tiny {
+    display: none;
+  }
+  .has-verdict .question-stage .media-player :is(iframe, video) {
+    height: clamp(200px, 100dvh - 522px, 33vh);
+  }
+  .has-verdict:has(.question-stage .media-player) .answer-verdict {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    padding: 7px;
+  }
+  .has-verdict:has(.question-stage .media-player) .answer-verdict > span {
+    grid-column: 1 / -1;
+  }
+}
 @media (max-width: 640px) {
   .editor-media-fields {
     grid-template-columns: 1fr;

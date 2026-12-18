@@ -1,6 +1,6 @@
-import { clone, uid, validSavedState, validModifier, safeUrl, questionIssues } from './core.js?v=20261208-specials';
-import { validateFinalState } from './final.js?v=20261120-media';
-import { mediaIssues } from './media.js?v=20261120-media';
+import { clone, uid, validSavedState, validModifier, safeUrl, questionIssues } from './core.js?v=20261218-youtube';
+import { validateFinalState } from './final.js?v=20261218-youtube';
+import { mediaIssues } from './media.js?v=20261218-youtube';
 
 import { addSpecialDefaults, validLayout, ALL_IN_PRICE } from './specials.js';
 
@@ -20,7 +20,7 @@ function checkQuestion(q) {
   for (const k of ['image', 'answerImage']) assert(!q[k] || safeUrl(q[k]), 'В резервной копии есть некорректная ссылка на картинку.');
   assert(['video', 'answerVideo'].every(k => q[k] === undefined || string(q[k])), 'Повреждены ссылки на видео.');
   if (q.video || q.answerVideo) {
-    const issues = mediaIssues(q);
+    const issues = mediaIssues(q, { backup: true });
     assert(!issues.length, issues[0]);
   }
 }

@@ -1,4 +1,4 @@
-import { uid, newGame, topicFromTheme } from './core.js?v=20261208-specials';
+import { uid, newGame, topicFromTheme } from './core.js?v=20261218-youtube';
 import { addSpecialDefaults } from './specials.js';
 export function seedState() {
   const rows = [

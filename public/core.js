@@ -1,5 +1,5 @@
-import { mediaIssues, mediaSource, questionMedia } from './media.js?v=20261120-media';
-export { safeUrl } from './media.js?v=20261120-media';
+import { mediaIssues, mediaSource, questionMedia } from './media.js?v=20261218-youtube';
+export { safeUrl } from './media.js?v=20261218-youtube';
 
 import { ALL_IN_PRICE, addSpecialDefaults, emptyPlan, eligibleModifier, reservedCats, layoutIssues, validLayout } from './specials.js';
 export const clone = value => JSON.parse(JSON.stringify(value));
