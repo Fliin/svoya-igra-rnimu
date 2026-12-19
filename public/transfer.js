@@ -1,4 +1,4 @@
-import { clone, uid, validSavedState, validModifier, safeUrl, questionIssues } from './core.js?v=20261218-roundthemes';
+import { clone, uid, validSavedState, validModifier, safeUrl, questionIssues } from './core.js?v=20261218-host';
 import { validateFinalState } from './final.js?v=20261218-roundthemes';
 import { mediaIssues } from './media.js?v=20261218-youtube';
 
@@ -7,9 +7,9 @@ import { addSpecialDefaults, validLayout, ALL_IN_PRICE } from './specials.js';
 export const BACKUP_FORMAT = 'pirozhkova-game-backup';
 export const BACKUP_VERSION = 1;
 export const MAX_FILE_SIZE = 16 * 1024 * 1024;
-const questionFields = ['text', 'answer', 'image', 'answerImage', 'video', 'answerVideo'];
+const questionFields = ['text', 'answer', 'image', 'answerImage', 'video', 'answerVideo', 'comment'];
 export const EXCEL_HEADERS = ['Тема', 'Вопрос', 'Ответ', 'Ссылка на картинку вопроса', 'Ссылка на картинку ответа',
-  'Ссылка на видео вопроса', 'Ссылка на видео ответа'];
+  'Ссылка на видео вопроса', 'Ссылка на видео ответа', 'Комментарий ведущему'];
 const norm = x => String(x ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('ru-RU');
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 const string = x => typeof x === 'string' && x.length <= 100000;
@@ -19,6 +19,7 @@ function checkQuestion(q) {
   assert(q && id(q.id) && ['text', 'answer', 'image', 'answerImage'].every(k => string(q[k])), 'Повреждены поля вопроса или ответа.');
   for (const k of ['image', 'answerImage']) assert(!q[k] || safeUrl(q[k]), 'В резервной копии есть некорректная ссылка на картинку.');
   assert(['video', 'answerVideo'].every(k => q[k] === undefined || string(q[k])), 'Повреждены ссылки на видео.');
+  assert(q.comment === undefined || string(q.comment), 'Повреждён комментарий ведущему.');
   if (q.video || q.answerVideo) {
     const issues = mediaIssues(q, { backup: true });
     assert(!issues.length, issues[0]);

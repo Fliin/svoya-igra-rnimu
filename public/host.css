@@ -1,0 +1,60 @@
+.tv-button { display: inline-flex; gap: .65em; align-items: center; justify-content: center; }
+.tv-icon { width: 1.28em; height: .87em; border: 1.5px solid currentColor; border-radius: 3px; position: relative; }
+.tv-icon::after { position: absolute; bottom: -.32em; left: 21%; right: 21%; height: 1.5px; background: currentColor; content: ""; }
+.is-game .tv-button { color: #d3eee7; background: #12474b; border-color: #427377; }
+.tv-button.connected { background: #c7edce; color: #114737; border-color: #a4d5ae; }
+.tv-button.connected:hover { background: #a4d5ae; }
+.guide-panel { border-left: 4px solid #d5ab59; }
+#display-dialog .modal-body { display: grid; gap: 14px; }
+.host-mode #app { min-height: 100dvh; display: flex; flex-direction: column; }
+.host-mode .game-shell { flex: 1 0 auto; width: 100%; padding: 18px 3.5% 12px; }
+.host-mode .scoreboard { position: relative; margin-top: auto; }
+.host-mode .question-stage { min-height: 0; }
+.host-mode .question-meta { margin-bottom: 12px; }
+.host-mode .question-stage > .eyebrow, .host-mode .question-stage > .tiny { display: none; }
+.host-mode .answering-controls { margin-top: 12px; }
+.host-mode .question-actions { margin: 10px 0 0; }
+.host-mode .board-cell { min-height: clamp(56px,8.5vh,100px); font-size: clamp(1.3rem,2.4vw,2.5rem); padding: 4px; }
+.host-mode .board-topic { min-height: 54px; }
+.host-mode .board-heading { margin-bottom: 14px; }
+.host-cell small { display: block; color: #ffda95; font-size: clamp(.65rem,.85vw,.9rem); white-space: normal; letter-spacing: 0; overflow-wrap: anywhere; }
+.host-cell:has(small) { border-color: #bb9a5c; background: #244e4b; }
+.host-hint { position: fixed; z-index: 20; pointer-events: none; white-space: pre-line; max-width: min(390px,85vw); max-height: 38vh; overflow: hidden; overflow-wrap: anywhere; background: #fffdf6; color: #073e43; border: 1px solid #d4bb8b; padding: 14px 18px; border-radius: 12px; box-shadow: 0 8px 26px #00232755; line-height: 1.45; }
+.host-content { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; text-align: left; }
+.host-content article { border: 1px solid #36676b; background: #103f45; padding: clamp(16px,1.8vw,32px); border-radius: 16px; }
+.host-content h2 { font-size: .79rem; text-transform: uppercase; letter-spacing: .095em; color: #a3d3cc; margin-bottom: 12px; }
+.host-content p { margin: 0; color: white; font-size: clamp(1.22rem,1.92vw,2.25rem); letter-spacing: -.025em; font-weight: 500; line-height: 1.3; }
+.host-content p, .host-comment { white-space: pre-wrap; overflow-wrap: anywhere; }
+.host-content article.host-solution { background: #d7f0dc; border-color: #acd8ba; }
+.host-solution h2 { color: #216146; }
+.host-solution p { color: #0c4033; }
+.host-content a { color: #c7efe4; display: inline-block; margin-top: 10px; }
+.host-solution a { color: #104434; }
+.host-content img { display: block; max-width: 100%; max-height: 16vh; border-radius: 8px; }
+.host-comment { margin-top: 14px; border-top: 1px solid #9bc9ac; padding-top: 12px; color: #204d40; line-height: 1.4; }
+.host-comment b { display: block; margin-bottom: 4px; font-size: .83rem; }
+.tv-remote { grid-column: 1/-1; display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
+@media (min-width:1001px) {
+  .host-mode.has-verdict .scoreboard { padding-top: 104px; }
+  .host-mode .answer-verdict { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; padding: 7px; bottom: calc(100% + 10px); }
+  .host-mode .answer-verdict > span { grid-column: 1/-1; }
+  .host-mode .answer-verdict button { padding: 9px 3px; }
+}
+@media (max-width:1000px) {
+  .host-mode.has-verdict .scoreboard { padding-top: 164px; }
+  .topbar .header-end { flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+  .topbar .save-status { display: none; }
+}
+@media (max-width:700px) {
+  .host-content { grid-template-columns: 1fr; }
+  .tv-icon { display: none; }
+  .is-game .topbar, .topbar { height: auto; padding-block: 10px; }
+}
+@media (max-height:800px) and (min-width:1001px) {
+  .host-mode .topbar { height: 62px; }
+  .host-mode .game-shell { padding-block: 10px; }
+  .host-mode .host-content article { padding: 16px 20px; }
+  .host-mode .board-heading h1 { font-size: 1.5rem; }
+  .host-mode .board { gap: 7px; }
+  .host-mode .final-speaker { margin: 8px 0; }
+}

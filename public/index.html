@@ -10,16 +10,18 @@
   <link rel="stylesheet" href="./styles.css?v=20261120-media">
   <link rel="stylesheet" href="./specials.css?v=20261208-specials">
   <link rel="stylesheet" href="./media.css?v=20261218-youtube">
+  <link rel="stylesheet" href="./host.css?v=1">
 </head>
 <body>
   <div id="app"></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <dialog id="editor"></dialog>
+  <dialog id="display-dialog" aria-labelledby="display-title"></dialog>
   <dialog id="confirm-box" aria-labelledby="confirm-title"></dialog>
   <input id="excel-input" type="file" accept=".xlsx" hidden>
   <input id="json-input" type="file" accept=".json,application/json" hidden>
   <script src="./vendor/xlsx.mini.min.js" defer></script>
   <noscript>Для работы игры включите JavaScript в браузере.</noscript>
-  <script type="module" src="./app.js?v=20261218-roundthemes"></script>
+  <script type="module" src="./app.js?v=20261218-host"></script>
 </body>
 </html>

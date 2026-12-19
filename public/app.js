@@ -1,7 +1,7 @@
-import * as C from './core.js?v=20261218-roundthemes';
+import * as C from './core.js?v=20261218-host';
 import { seedState } from './seed.js?v=20261218-roundthemes';
 import { UndoHistory } from './undo.js';
-import { createBackup, readBackup, backupSummary, planQuestionImport, applyQuestionImport, MAX_FILE_SIZE } from './transfer.js?v=20261218-roundthemes';
+import { createBackup, readBackup, backupSummary, planQuestionImport, applyQuestionImport, MAX_FILE_SIZE } from './transfer.js?v=20261218-host';
 import { readExcelRows, MAX_EXCEL_SIZE } from './excel.js';
 import * as F from './final.js?v=20261218-roundthemes';
 import { finalSettings, finalBody, podiumBody } from './final-view.js?v=20261218-roundthemes';
@@ -9,6 +9,9 @@ import { mediaIssues, mediaSource, questionMedia } from './media.js?v=20261218-y
 
 import * as Specials from './specials.js';
 import { types, effectText, layoutPanel, planForm, cellSpecialFields } from './special-view.js';
+import { screenFor } from './presentation.js?v=1';
+import { displayLink } from './display-link.js?v=1';
+import { hostQuestion, hostBoard, installHints } from './host-view.js?v=1';
 
 const app = document.querySelector('#app'), editor = document.querySelector('#editor');
 let loaded;
@@ -17,6 +20,38 @@ let real = loaded.state, rehearsal = null, saveBlocked = !!loaded.warning, confl
 let page = 'home', bankTab = 'themes', themeId = real.bank.themes[0]?.id, roundId = real.game.roundId, search = '', saved = !loaded.warning;
 const S = () => rehearsal || real;
 const G = () => S().game;
+const hideHint = installHints(app);
+const screenDialog = document.querySelector('#display-dialog');
+let mediaStatus;
+const tv = displayLink({
+  snapshot: () => screenFor(G(), page === 'game'),
+  changed() {
+    screenDialog.close();
+    mediaStatus = null;
+    render();
+    toast(tv.connected ? 'Экран игроков подключён. Это окно — пульт ведущего.' : 'Экран игроков отключён. Включён режим одного экрана.');
+  },
+  status(data) { mediaStatus = data; updateMediaStatus(); }
+});
+function updateMediaStatus() {
+  const view = app.querySelector('.host-content');
+  if (!view || mediaStatus?.key !== view.dataset.key || mediaStatus?.stage !== view.dataset.stage) {
+    mediaStatus = null;
+    return;
+  }
+  const label = view.querySelector('#tv-media-status');
+  if (label) label.textContent = mediaStatus.message;
+}
+function displayOptions() {
+  const connected = tv.connected;
+  screenDialog.innerHTML = `<form method="dialog"><div class="modal-heading"><h2 id="display-title">Экран игроков</h2></div>
+    <div class="modal-body">
+      <p>${connected ? 'Экран подключён. Ответы и комментарии видны на ноутбуке.' : 'Если второе окно не появилось, разрешите всплывающие окна или откройте его по ссылке ниже.'}</p>
+      <p>Нажмите <b>Win + P</b> и выберите «Расширить». Перетащите окно игроков на телевизор и нажмите <b>F11</b>. На ноутбуке останется пульт ведущего.</p>
+      ${connected ? '' : `<a href="${esc(tv.url)}" target="_blank" rel="noopener">Открыть в другой вкладке этого браузера ↗</a>`}
+    </div><div class="modal-actions">${btn('Отключить экран','disconnect-tv','','danger quiet')}<button class="primary">Закрыть</button></div></form>`;
+  screenDialog.showModal();
+}
 const undoHistory = new UndoHistory();
 const captureApp = () => C.clone({ real, rehearsal, page, bankTab, themeId, roundId, search });
 function restoreApp(s) { ({ real, rehearsal, page, bankTab, themeId, roundId, search } = s); }
@@ -57,9 +92,14 @@ function mediaField(q, answer = false) {
   </div>`;
 }
 const qFields = q => `${textarea('Текст вопроса', 'text', q.text)}${mediaField(q)}
-  ${textarea('Правильный ответ', 'answer', q.answer)}${mediaField(q, true)}`;
+  ${textarea('Правильный ответ', 'answer', q.answer)}${mediaField(q, true)}
+  ${textarea('Комментарий ведущему', 'comment', q.comment)}
+  <p class="tiny muted">Только на пульте ведущего и в PDF. Например, укажите, какие варианты ответа засчитывать.</p>`;
 function qFromForm(form, id) {
   const question = { id, text: form.get('text').trim(), answer: form.get('answer').trim(), image: '', answerImage: '' };
+  const comment = form.get('comment').trim();
+  if (comment.length > 100000) throw new Error('Сократите комментарий до 100 000 знаков.');
+  if (comment) question.comment = comment;
   const questionUrl = form.get('questionMediaUrl').trim();
   const answerUrl = form.get('answerMediaUrl').trim();
   if (form.get('questionMediaKind') === 'video') question.video = questionUrl;
@@ -97,17 +137,17 @@ function mutate(fn, rerender = true, label = 'Изменение игры') {
   catch (e) { restoreApp(snapshot); if(rerender)render(); toast(e.message); return false; }
 }
 function backupPanel() {
-  return `<section class="panel backup-panel"><div><h2>Резервная копия игры</h2><p class="muted">Перенесите банк, настройки, счёт и текущий прогресс на другой браузер или устройство.</p></div><div class="actions">${btn('Экспорт JSON','export-json')}${btn('Импорт JSON','import-json')}</div></section>`;
+  return `<section class="panel backup-panel guide-panel"><div><h2>Памятка ведущего</h2><p class="muted">Раунды, вопросы, ответы и личные комментарии. Только для ведущего.</p></div><div class="actions">${btn('Скачать PDF','export-pdf','','primary')}</div></section><section class="panel backup-panel"><div><h2>Резервная копия игры</h2><p class="muted">Перенесите банк, настройки, счёт и текущий прогресс на другой браузер или устройство.</p></div><div class="actions">${btn('Экспорт JSON','export-json')}${btn('Импорт JSON','import-json')}</div></section>`;
 }
 function header(title, subtitle = '', playing = false) {
-  return `<header class="topbar"><a href="#" class="brand" data-act="home" aria-label="Главное меню"><span class="brand-monster" aria-hidden="true"><img src="./assets/favicon.svg" alt=""></span><span class="brand-name">Корпорация<strong>Пирожкова</strong></span></a><div class="header-end">${rehearsal ? '<span class="badge rehearsal-badge">Репетиция</span>' : `<span id="save-status" class="save-status">${saved ? 'Сохранено в браузере' : 'Не сохранено'}</span>`}${btn(svg('undo'),'undo',`aria-label="Отменить последнее действие" title="${esc(undoHistory.available?'Отменить: '+undoHistory.label:'Нет действий для отмены')}" ${!undoHistory.available||conflict?'disabled':''}`,'undo-button quiet')}${btn('На весь экран', 'fullscreen', '', 'quiet')}${playing ? btn(rehearsal ? 'Выйти из репетиции' : 'Меню', 'home', '', 'quiet') : page !== 'home' ? btn('Главное меню', 'home', '', 'quiet') : ''}</div></header>${title ? `<div class="page-heading"><div><p class="eyebrow">СВОЯ ИГРА · КОРПОРАЦИЯ ПИРОЖКОВА</p><h1>${title}</h1>${subtitle ? `<p class="muted">${subtitle}</p>` : ''}</div></div>` : ''}`;
+  return `<header class="topbar"><a href="#" class="brand" data-act="home" aria-label="Главное меню"><span class="brand-monster" aria-hidden="true"><img src="./assets/favicon.svg" alt=""></span><span class="brand-name">Корпорация<strong>Пирожкова</strong></span></a><div class="header-end">${btn(`<span class="tv-icon" aria-hidden="true"></span>${tv.connected?'Экран подключён':'Открыть экран игроков'}`,'players',`aria-label="${tv.connected?'Экран игроков подключён':'Открыть экран игроков'}"`, `tv-button small ${tv.connected?'connected':''}`)}${rehearsal ? '<span class="badge rehearsal-badge">Репетиция</span>' : `<span id="save-status" class="save-status">${saved ? 'Сохранено в браузере' : 'Не сохранено'}</span>`}${btn(svg('undo'),'undo',`aria-label="Отменить последнее действие" title="${esc(undoHistory.available?'Отменить: '+undoHistory.label:'Нет действий для отмены')}" ${!undoHistory.available||conflict?'disabled':''}`,'undo-button quiet')}${btn('На весь экран', 'fullscreen', '', 'quiet')}${playing ? btn(rehearsal ? 'Выйти из репетиции' : 'Меню', 'home', '', 'quiet') : page !== 'home' ? btn('Главное меню', 'home', '', 'quiet') : ''}</div></header>${title ? `<div class="page-heading"><div><p class="eyebrow">СВОЯ ИГРА · КОРПОРАЦИЯ ПИРОЖКОВА</p><h1>${title}</h1>${subtitle ? `<p class="muted">${subtitle}</p>` : ''}</div></div>` : ''}`;
 }
 function warnings() {
   return `${saveBlocked ? `<div class="warning storage-warning">${esc(loaded.warning)} ${btn('Разрешить новое сохранение', 'allow-save', '', 'small')}</div>` : ''}${conflict ? '<div class="warning">Игра изменилась в другой вкладке. Обновите страницу, чтобы загрузить последнее состояние.</div>' : ''}`;
 }
 function home() {
   const g = G(), cells = g.rounds.flatMap(r => r.topics.flatMap(t => t.cells)), errors = C.readiness(S());
-  return `${header('')}<main class="home-shell"><section class="hero"><div class="hero-copy"><p class="eyebrow">КОМАНДНЫЙ ВЕЧЕР</p><h1>Своя игра<span class="hero-dot">.</span><br><span class="serif">Свои люди.</span></h1><p class="hero-description">Хорошие вопросы объединяют.<br>Соберите команды — остальное уже здесь.</p><div class="hero-actions">${btn(g.finished ? 'Посмотреть результаты' : g.started ? 'Продолжить игру' : 'К игровому полю', 'play', '', 'primary light')}${btn('Репетиция', 'rehearse', '', 'on-dark')}</div><div class="hero-caption">Один экран. До трёх команд. Общий азарт.</div></div><div class="hero-art" aria-hidden="true"><div class="art-label">ВЕЧЕР НАЧИНАЕТСЯ С ВОПРОСА</div><div class="art-grid">${[100,200,300,400,500,'?'].map((v,i) => `<div class="art-tile tile-${i}">${v}</div>`).join('')}</div><div class="art-footer"><span>ПИРОЖКОВА</span><span>ВМЕСТЕ ИНТЕРЕСНЕЕ</span></div></div></section><section class="menu-grid" aria-label="Главное меню"><button class="menu-card" data-act="bank"><span class="card-icon">${svg('book')}</span><span class="card-title">Банк вопросов</span><span class="muted">Темы, ответы и неожиданные повороты</span><span class="card-meta">${S().bank.themes.length} тем · ${S().bank.themes.reduce((n,t)=>n+t.questions.length,0)} вопросов</span></button><button class="menu-card" data-act="setup"><span class="card-icon">${svg('sliders')}</span><span class="card-title">Настройка игры</span><span class="muted">Команды, раунды и специальные клетки</span><span class="card-meta">${ruCount(g.rounds.length,'раунд','раунда','раундов')} · ${ruCount(g.teams.length,'команда','команды','команд')}</span></button><button class="menu-card accent-card" data-act="play"><span class="card-icon">${svg('play')}</span><span class="card-title">${g.finished ? 'Результаты' : g.started ? 'Продолжить игру' : 'Начать игру'}</span><span class="muted">Большой экран для большого вечера</span><span class="card-meta">${g.started ? `${cells.filter(c=>c.played).length} из ${cells.length} вопросов сыграно` : errors.length ? 'Нужна подготовка' : 'Всё готово к старту'}</span></button></section><section class="home-bottom"><div><span class="badge ${errors.length ? 'amber' : 'success'}">${errors.length ? 'Проверьте настройки' : 'Можно играть'}</span><p>${g.started ? 'Текущая игра сохранена. Можно продолжить с того же места.' : 'Загружен демонстрационный набор. Замените вопросы своими или попробуйте репетицию.'}</p></div><span class="local-note">Данные хранятся в этом браузере<br>на этом устройстве</span></section>${backupPanel()}</main>`;
+  return `${header('')}<main class="home-shell"><section class="hero"><div class="hero-copy"><p class="eyebrow">КОМАНДНЫЙ ВЕЧЕР</p><h1>Своя игра<span class="hero-dot">.</span><br><span class="serif">Свои люди.</span></h1><p class="hero-description">Хорошие вопросы объединяют.<br>Соберите команды — остальное уже здесь.</p><div class="hero-actions">${btn(g.finished ? 'Посмотреть результаты' : g.started ? 'Продолжить игру' : 'К игровому полю', 'play', '', 'primary light')}${btn('Репетиция', 'rehearse', '', 'on-dark')}</div><div class="hero-caption">${tv.connected?'Пульт ведущего · экран игроков подключён':'Для двух экранов выберите «Расширить» через Win + P.'}</div></div><div class="hero-art" aria-hidden="true"><div class="art-label">ВЕЧЕР НАЧИНАЕТСЯ С ВОПРОСА</div><div class="art-grid">${[100,200,300,400,500,'?'].map((v,i) => `<div class="art-tile tile-${i}">${v}</div>`).join('')}</div><div class="art-footer"><span>ПИРОЖКОВА</span><span>ВМЕСТЕ ИНТЕРЕСНЕЕ</span></div></div></section><section class="menu-grid" aria-label="Главное меню"><button class="menu-card" data-act="bank"><span class="card-icon">${svg('book')}</span><span class="card-title">Банк вопросов</span><span class="muted">Темы, ответы и неожиданные повороты</span><span class="card-meta">${S().bank.themes.length} тем · ${S().bank.themes.reduce((n,t)=>n+t.questions.length,0)} вопросов</span></button><button class="menu-card" data-act="setup"><span class="card-icon">${svg('sliders')}</span><span class="card-title">Настройка игры</span><span class="muted">Команды, раунды и специальные клетки</span><span class="card-meta">${ruCount(g.rounds.length,'раунд','раунда','раундов')} · ${ruCount(g.teams.length,'команда','команды','команд')}</span></button><button class="menu-card accent-card" data-act="play"><span class="card-icon">${svg('play')}</span><span class="card-title">${g.finished ? 'Результаты' : g.started ? 'Продолжить игру' : 'Начать игру'}</span><span class="muted">Большой экран для большого вечера</span><span class="card-meta">${g.started ? `${cells.filter(c=>c.played).length} из ${cells.length} вопросов сыграно` : errors.length ? 'Нужна подготовка' : 'Всё готово к старту'}</span></button></section><section class="home-bottom"><div><span class="badge ${errors.length ? 'amber' : 'success'}">${errors.length ? 'Проверьте настройки' : 'Можно играть'}</span><p>${g.started ? 'Текущая игра сохранена. Можно продолжить с того же места.' : 'Загружен демонстрационный набор. Замените вопросы своими или попробуйте репетицию.'}</p></div><span class="local-note">Данные хранятся в этом браузере<br>на этом устройстве</span></section>${backupPanel()}</main>`;
 }
 function bank() {
   const b = S().bank;
@@ -182,6 +222,7 @@ function mediaFigure(source, kind, label) {
   </figure>`;
 }
 function questionContent(question, answer, screenId) {
+  if (tv.connected) return hostQuestion(question, answer, screenId, {esc,btn});
   const title = answer ? 'Правильный ответ' : 'Вопрос';
   const text = (answer ? question.answer : question.text) || '';
   const { url, kind } = questionMedia(question, answer);
@@ -221,6 +262,7 @@ function previewMedia(button) {
 }
 function game() {
   const g = G(), a = g.active, r = g.rounds.find(r=>r.id===g.roundId) || g.rounds[0];
+  const hostCell = tv.connected ? hostBoard(S(), {esc,num}) : null;
   let body;
   if (g.finished) {
     body=podiumBody(g,viewTools());
@@ -239,7 +281,7 @@ function game() {
     </section>`;
   } else {
     const left = r?.topics.reduce((n,t)=>n+t.cells.filter(c=>!c.played).length,0) || 0;
-    body = `<section class="board-stage"><div class="board-heading"><div><p class="eyebrow">${esc(g.title)}</p><h1>${esc(r?.name || 'Репетиция')}</h1></div><div class="actions"><span class="muted-light">${left} вопросов осталось</span><label class="sr-only" for="game-round">Текущий раунд</label><select id="game-round">${g.rounds.map(r=>`<option value="${r.id}" ${r.id===g.roundId?'selected':''}>${esc(r.name)}</option>`).join('')}</select>${btn('История','history','','on-dark')}${btn(g.final?.enabled?'Перейти к финалу':'Завершить игру','finish','','on-dark')}</div></div>${r?.topics.length?`<div class="board-scroll"><div class="board" style="--topics:${r.topics.length}">${r.topics.map(t=>`<div class="board-row"><h2 class="board-topic" title="${esc(t.name)}">${esc(t.name)}</h2>${t.cells.map((c,i)=>`<button class="board-cell ${c.played?'played':''}" data-act="open-cell" data-id="${c.id}" ${c.played?'disabled':''} aria-label="${esc(t.name)}, ${r.prices[i]}${c.played?', сыгран':''}">${c.played?'<span aria-hidden="true">·</span>':num(r.prices[i])}</button>`).join('')}</div>`).join('')}</div></div>${!left?'<p class="round-complete">Раунд сыгран. Выберите другой или завершите игру.</p>':''}`:'<div class="empty">В этом раунде пока нет тем. Вернитесь в настройки и добавьте их.</div>'}</section>`;
+    body = `<section class="board-stage"><div class="board-heading"><div><p class="eyebrow">${esc(g.title)}</p><h1>${esc(r?.name || 'Репетиция')}</h1></div><div class="actions"><span class="muted-light">${left} вопросов осталось</span><label class="sr-only" for="game-round">Текущий раунд</label><select id="game-round">${g.rounds.map(r=>`<option value="${r.id}" ${r.id===g.roundId?'selected':''}>${esc(r.name)}</option>`).join('')}</select>${btn('История','history','','on-dark')}${btn(g.final?.enabled?'Перейти к финалу':'Завершить игру','finish','','on-dark')}</div></div>${r?.topics.length?`<div class="board-scroll"><div class="board" style="--topics:${r.topics.length}">${r.topics.map(t=>`<div class="board-row"><h2 class="board-topic" title="${esc(t.name)}">${esc(t.name)}</h2>${t.cells.map((c,i)=>hostCell ? hostCell(r,t,c,i) : `<button class="board-cell ${c.played?'played':''}" data-act="open-cell" data-id="${c.id}" ${c.played?'disabled':''} aria-label="${esc(t.name)}, ${r.prices[i]}${c.played?', сыгран':''}">${c.played?'<span aria-hidden="true">·</span>':num(r.prices[i])}</button>`).join('')}</div>`).join('')}</div></div>${!left?'<p class="round-complete">Раунд сыгран. Выберите другой или завершите игру.</p>':''}`:'<div class="empty">В этом раунде пока нет тем. Вернитесь в настройки и добавьте их.</div>'}</section>`;
   }
   return `${header('', '', true)}<main class="game-shell">${body}</main>${scoreBoard()}`;
 }
@@ -270,12 +312,16 @@ function renderApp(html) {
   mountMedia(app);
 }
 function render() {
+  hideHint();
+  document.body.classList.toggle('host-mode', tv.connected && page === 'game');
   const screen = `${page}:${G().active?.cellId||''}:${G().active?.stage||''}:${G().finished}:${G().final?.run?.stage||''}:${G().final?.run?.index||0}`;
   document.body.classList.toggle('is-game', page==='game');
   document.body.classList.toggle('is-rehearsal', !!rehearsal);
   document.body.classList.toggle('has-verdict', (G().active?.stage==='question'&&!!G().active.answeringTeamId)||G().final?.run?.stage==='review');
   if(screen!==lastScreen) { window.scrollTo(0,0); lastScreen=screen; }
   renderApp(warnings() + (page==='home'?home():page==='bank'?bank():page==='setup'?setup():game()));
+  updateMediaStatus();
+  tv.sync();
 }
 let modalHandler = null, restoreFocus;
 function modal(title, content, handler, submit = 'Сохранить') {
@@ -406,6 +452,31 @@ async function goHome() {
 }
 async function action(act, el) {
   const id=el.dataset.id, g=G(), b=S().bank;
+  if (act === 'players') {
+    if (tv.connected) return displayOptions();
+    if (!tv.open()) return displayOptions();
+    toast('Перенесите окно игроков на телевизор и нажмите F11.');
+    setTimeout(() => {
+      if (tv.url && !tv.connected && !screenDialog.open && !editor.open) displayOptions();
+    }, 5000);
+    return;
+  }
+  if (act === 'disconnect-tv') { screenDialog.close(); tv.close(); return; }
+  if (act.startsWith('tv-')) return tv.control(act.slice(3));
+  if (act === 'export-pdf') {
+    el.disabled = true;
+    el.textContent = 'Готовим PDF…';
+    try {
+      const snapshot = C.clone(real);
+      const { downloadGuide } = await import('./guide-pdf.js?v=1');
+      await downloadGuide(snapshot);
+      toast('Памятка ведущего готова.');
+    } catch (error) {
+      console.error(error);
+      toast('Не удалось создать PDF. Обновите страницу и повторите попытку.');
+    } finally { el.disabled = false; el.textContent = 'Скачать PDF'; }
+    return;
+  }
   if(act==='close-modal')return editor.close();
   if(act==='preview-media')return previewMedia(el);
   if(act==='undo')return undoLast();

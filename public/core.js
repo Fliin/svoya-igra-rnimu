@@ -277,7 +277,7 @@ export function validSavedState(s) {
   const array = Array.isArray;
   const text = x => typeof x === 'string';
   const question = q => q && ['id','text','image','answer','answerImage'].every(k=>text(q[k])) &&
-    ['video','answerVideo'].every(k=>q[k]===undefined||text(q[k]));
+    ['video','answerVideo','comment'].every(k=>q[k]===undefined||text(q[k]));
   const g = s?.game, b = s?.bank;
   return s?.version === 1 && b && array(b.themes) && array(b.cats) && array(b.modifiers) &&
     b.themes.every(t=>text(t.id)&&text(t.name)&&array(t.questions)&&t.questions.every(question)) && b.cats.every(question) &&
